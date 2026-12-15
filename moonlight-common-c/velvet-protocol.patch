@@ -1,0 +1,344 @@
+--- a/src/ControlStream.c
++++ b/src/ControlStream.c
+@@ -94,6 +94,21 @@
+             uint8_t left[DS_EFFECT_PAYLOAD_SIZE];
+             uint8_t right[DS_EFFECT_PAYLOAD_SIZE];
+         } dsAdaptiveTrigger;
++        struct {
++            bool visible;
++            uint16_t width;
++            uint16_t height;
++            int16_t hotspotX;
++            int16_t hotspotY;
++            uint32_t shapeHash;
++            uint32_t rgbaLength;
++            uint8_t* rgbaData;
++        } setCursorShape;
++        struct {
++            uint8_t* utf8Data;
++            uint32_t length;
++            uint8_t flags;
++        } setClipboardText;
+     } data;
+     LINKED_BLOCKING_QUEUE_ENTRY entry;
+ } QUEUED_ASYNC_CALLBACK, *PQUEUED_ASYNC_CALLBACK;
+@@ -155,6 +170,22 @@
+ #define IDX_SET_MOTION_EVENT 10
+ #define IDX_SET_RGB_LED 11
+ #define IDX_DS_ADAPTIVE_TRIGGERS 12
++
++#define VELVET_CURSOR_SHAPE 0x5560
++#define VELVET_SET_LOCAL_CURSOR_MODE 0x5561
++#define VELVET_CLIPBOARD_TEXT 0x5562
++#define VELVET_SET_CLIPBOARD_SYNC_MODE 0x5563
++
++#define VELVET_CURSOR_HEADER_SIZE 14
++#define VELVET_CURSOR_MAX_DIM 96
++#define VELVET_CURSOR_FLAG_VISIBLE 0x01
++#define VELVET_CURSOR_FLAG_HAS_IMAGE 0x02
++#define VELVET_CURSOR_FORMAT_RGBA8888 0x00
++
++#define VELVET_CLIPBOARD_HEADER_SIZE 8
++#define VELVET_CLIPBOARD_VERSION 1
++#define VELVET_CLIPBOARD_FORMAT_UTF8 0
++#define VELVET_CLIPBOARD_MAX_TEXT_BYTES 32768
+
+ #define CONTROL_STREAM_TIMEOUT_SEC 10
+ #define CONTROL_STREAM_LINGER_TIMEOUT_SEC 2
+@@ -1199,6 +1230,23 @@
+                                                   queuedCb->data.dsAdaptiveTrigger.left,
+                                                   queuedCb->data.dsAdaptiveTrigger.right);
+             break;
++        case VELVET_CURSOR_SHAPE:
++            ListenerCallbacks.setCursorShape(queuedCb->data.setCursorShape.visible,
++                                             queuedCb->data.setCursorShape.width,
++                                             queuedCb->data.setCursorShape.height,
++                                             queuedCb->data.setCursorShape.hotspotX,
++                                             queuedCb->data.setCursorShape.hotspotY,
++                                             queuedCb->data.setCursorShape.shapeHash,
++                                             queuedCb->data.setCursorShape.rgbaData,
++                                             queuedCb->data.setCursorShape.rgbaLength);
++            break;
++        case VELVET_CLIPBOARD_TEXT:
++            if (ListenerCallbacks.setClipboardText != NULL) {
++                ListenerCallbacks.setClipboardText((const char*)queuedCb->data.setClipboardText.utf8Data,
++                                                   queuedCb->data.setClipboardText.length,
++                                                   queuedCb->data.setClipboardText.flags);
++            }
++            break;
+         default:
+             // Unhandled packet type from queueAsyncCallback()
+             LC_ASSERT(false);
+@@ -1215,7 +1263,10 @@
+            packetType == packetTypes[IDX_SET_MOTION_EVENT] ||
+            packetType == packetTypes[IDX_SET_RGB_LED] ||
+            packetType == packetTypes[IDX_HDR_INFO] ||
+-           packetType == packetTypes[IDX_DS_ADAPTIVE_TRIGGERS];
++           packetType == packetTypes[IDX_DS_ADAPTIVE_TRIGGERS] ||
++           (encryptedControlStream && IS_SUNSHINE() &&
++            ((packetType == VELVET_CURSOR_SHAPE && (SunshineFeatureFlags & LI_FF_VELVET_LOCAL_CURSOR)) ||
++             (packetType == VELVET_CLIPBOARD_TEXT && (SunshineFeatureFlags & LI_FF_VELVET_CLIPBOARD_SYNC))));
+ }
+
+ static void queueAsyncCallback(PNVCTL_ENET_PACKET_HEADER_V1 ctlHdr, int packetLength) {
+@@ -1224,6 +1275,148 @@
+     int err;
+
+     LC_ASSERT(needsAsyncCallback(ctlHdr->type));
++
++    if (ctlHdr->type == VELVET_CURSOR_SHAPE) {
++        int payloadLength = packetLength - (int)sizeof(*ctlHdr);
++        if (payloadLength < VELVET_CURSOR_HEADER_SIZE) {
++            Limelog("Discarding runt cursor shape packet: %d < %d\n", payloadLength, VELVET_CURSOR_HEADER_SIZE);
++            return;
++        }
++
++        BbInitializeWrappedBuffer(&bb, (char*)ctlHdr, sizeof(*ctlHdr), payloadLength, BYTE_ORDER_LITTLE);
++
++        uint8_t flags = 0;
++        uint8_t format = 0;
++        uint16_t width = 0;
++        uint16_t height = 0;
++        uint16_t rawHotspotX = 0;
++        uint16_t rawHotspotY = 0;
++        uint32_t shapeHash = 0;
++
++        if (!BbGet8(&bb, &flags) ||
++            !BbGet8(&bb, &format) ||
++            !BbGet16(&bb, &width) ||
++            !BbGet16(&bb, &height) ||
++            !BbGet16(&bb, &rawHotspotX) ||
++            !BbGet16(&bb, &rawHotspotY) ||
++            !BbGet32(&bb, &shapeHash)) {
++            Limelog("Failed to parse cursor shape header\n");
++            return;
++        }
++
++        bool visible = (flags & VELVET_CURSOR_FLAG_VISIBLE) != 0;
++        bool hasImage = (flags & VELVET_CURSOR_FLAG_HAS_IMAGE) != 0;
++        uint32_t rgbaLength = 0;
++
++        if (hasImage) {
++            if (format != VELVET_CURSOR_FORMAT_RGBA8888) {
++                Limelog("Unsupported cursor shape pixel format: %u\n", format);
++                return;
++            }
++            if (width == 0 || height == 0 || width > VELVET_CURSOR_MAX_DIM || height > VELVET_CURSOR_MAX_DIM) {
++                Limelog("Invalid cursor shape dimensions: %ux%u\n", width, height);
++                return;
++            }
++            rgbaLength = (uint32_t)width * (uint32_t)height * 4U;
++            if (payloadLength - VELVET_CURSOR_HEADER_SIZE != (int)rgbaLength) {
++                Limelog("Truncated cursor shape payload: have %d, need %u\n",
++                        payloadLength - VELVET_CURSOR_HEADER_SIZE, rgbaLength);
++                return;
++            }
++        }
++        else if (payloadLength != VELVET_CURSOR_HEADER_SIZE) {
++            return;
++        }
++
++        queuedCb = malloc(sizeof(*queuedCb) + rgbaLength);
++        if (!queuedCb) {
++            return;
++        }
++
++        queuedCb->typeIndex = VELVET_CURSOR_SHAPE;
++        queuedCb->data.setCursorShape.visible = visible;
++        queuedCb->data.setCursorShape.width = width;
++        queuedCb->data.setCursorShape.height = height;
++        queuedCb->data.setCursorShape.hotspotX = (int16_t)rawHotspotX;
++        queuedCb->data.setCursorShape.hotspotY = (int16_t)rawHotspotY;
++        queuedCb->data.setCursorShape.shapeHash = shapeHash;
++        queuedCb->data.setCursorShape.rgbaLength = rgbaLength;
++        if (rgbaLength > 0) {
++            queuedCb->data.setCursorShape.rgbaData = (uint8_t*)(queuedCb + 1);
++            memcpy(queuedCb->data.setCursorShape.rgbaData,
++                   ((const uint8_t*)ctlHdr) + sizeof(*ctlHdr) + VELVET_CURSOR_HEADER_SIZE,
++                   rgbaLength);
++        }
++        else {
++            queuedCb->data.setCursorShape.rgbaData = NULL;
++        }
++
++        err = LbqOfferQueueItem(&asyncCallbackQueue, queuedCb, &queuedCb->entry);
++        if (err != LBQ_SUCCESS) {
++            Limelog("Failed to queue cursor shape callback: %d\n", err);
++            free(queuedCb);
++        }
++        return;
++    }
++
++    if (ctlHdr->type == VELVET_CLIPBOARD_TEXT) {
++        int payloadLength = packetLength - (int)sizeof(*ctlHdr);
++        if (payloadLength < VELVET_CLIPBOARD_HEADER_SIZE) {
++            Limelog("Discarding runt clipboard text packet: %d < %d\n", payloadLength, VELVET_CLIPBOARD_HEADER_SIZE);
++            return;
++        }
++
++        BbInitializeWrappedBuffer(&bb, (char*)ctlHdr, sizeof(*ctlHdr), payloadLength, BYTE_ORDER_LITTLE);
++
++        uint8_t version = 0;
++        uint8_t format = 0;
++        uint8_t flags = 0;
++        uint8_t reserved = 0;
++        uint32_t textLength = 0;
++
++        if (!BbGet8(&bb, &version) ||
++            !BbGet8(&bb, &format) ||
++            !BbGet8(&bb, &flags) ||
++            !BbGet8(&bb, &reserved) ||
++            !BbGet32(&bb, &textLength)) {
++            Limelog("Failed to parse clipboard text header\n");
++            return;
++        }
++
++        if (version != VELVET_CLIPBOARD_VERSION || format != VELVET_CLIPBOARD_FORMAT_UTF8) {
++            Limelog("Unsupported clipboard text version=%u format=%u\n", version, format);
++            return;
++        }
++
++        if (textLength > VELVET_CLIPBOARD_MAX_TEXT_BYTES ||
++            payloadLength - VELVET_CLIPBOARD_HEADER_SIZE != (int)textLength) {
++            Limelog("Invalid clipboard text length: %u (payload=%d)\n", textLength, payloadLength);
++            return;
++        }
++
++        queuedCb = malloc(sizeof(*queuedCb) + (size_t)textLength + 1U);
++        if (!queuedCb) {
++            return;
++        }
++
++        queuedCb->typeIndex = VELVET_CLIPBOARD_TEXT;
++        queuedCb->data.setClipboardText.flags = flags;
++        queuedCb->data.setClipboardText.length = textLength;
++        queuedCb->data.setClipboardText.utf8Data = (uint8_t*)(queuedCb + 1);
++        if (textLength > 0) {
++            memcpy(queuedCb->data.setClipboardText.utf8Data,
++                   ((const uint8_t*)ctlHdr) + sizeof(*ctlHdr) + VELVET_CLIPBOARD_HEADER_SIZE,
++                   textLength);
++        }
++        queuedCb->data.setClipboardText.utf8Data[textLength] = '\0';
++
++        err = LbqOfferQueueItem(&asyncCallbackQueue, queuedCb, &queuedCb->entry);
++        if (err != LBQ_SUCCESS) {
++            Limelog("Failed to queue clipboard text callback: %d\n", err);
++            free(queuedCb);
++        }
++        return;
++    }
+
+     queuedCb = malloc(sizeof(*queuedCb));
+     if (!queuedCb) {
+@@ -2321,3 +2514,25 @@
+
+     return true;
+ }
++
++// Called by the streaming client after startup and before control stream teardown.
++static int sendVelvetMode(uint32_t requiredFeature, short packetType, bool enabled) {
++    if (!IS_SUNSHINE() || !encryptedControlStream || !(SunshineFeatureFlags & requiredFeature)) {
++        return LI_ERR_UNSUPPORTED;
++    }
++    if (stopping || peer == NULL || client == NULL) {
++        return -1;
++    }
++
++    const uint8_t payload[2] = { enabled ? 1 : 0, 0 };
++    return sendMessageAndForget(packetType, sizeof(payload), payload, CTRL_CHANNEL_GENERIC,
++                                ENET_PACKET_FLAG_RELIABLE, false) ? 0 : -1;
++}
++
++int LiSendLocalCursorMode(bool enabled) {
++    return sendVelvetMode(LI_FF_VELVET_LOCAL_CURSOR, VELVET_SET_LOCAL_CURSOR_MODE, enabled);
++}
++
++int LiSendClipboardSyncMode(bool enabled) {
++    return sendVelvetMode(LI_FF_VELVET_CLIPBOARD_SYNC, VELVET_SET_CLIPBOARD_SYNC_MODE, enabled);
++}
+--- a/src/FakeCallbacks.c
++++ b/src/FakeCallbacks.c
+@@ -41,6 +41,11 @@
+ static void fakeClSetAdaptiveTriggers(uint16_t controllerNumber, uint8_t eventFlags, uint8_t typeLeft, uint8_t typeRight, uint8_t *left, uint8_t *right) {};
+ static void fakeClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t b) {}
+
++static void fakeClSetCursorShape(bool visible, uint16_t width, uint16_t height,
++                                 int16_t hotspotX, int16_t hotspotY, uint32_t shapeHash,
++                                 const uint8_t* rgbaData, uint32_t rgbaLength) {}
++static void fakeClSetClipboardText(const char* utf8Text, uint32_t length, uint8_t flags) {}
++
+ static CONNECTION_LISTENER_CALLBACKS fakeClCallbacks = {
+     .stageStarting = fakeClStageStarting,
+     .stageComplete = fakeClStageComplete,
+@@ -54,6 +59,8 @@
+     .setMotionEventState = fakeClSetMotionEventState,
+     .setControllerLED = fakeClSetControllerLED,
+     .setAdaptiveTriggers = fakeClSetAdaptiveTriggers,
++    .setCursorShape = fakeClSetCursorShape,
++    .setClipboardText = fakeClSetClipboardText,
+ };
+
+ void fixupMissingCallbacks(PDECODER_RENDERER_CALLBACKS* drCallbacks, PAUDIO_RENDERER_CALLBACKS* arCallbacks,
+@@ -141,5 +148,11 @@
+         if ((*clCallbacks)->setAdaptiveTriggers == NULL) {
+             (*clCallbacks)->setAdaptiveTriggers = fakeClSetAdaptiveTriggers;
+         }
++        if ((*clCallbacks)->setCursorShape == NULL) {
++            (*clCallbacks)->setCursorShape = fakeClSetCursorShape;
++        }
++        if ((*clCallbacks)->setClipboardText == NULL) {
++            (*clCallbacks)->setClipboardText = fakeClSetClipboardText;
++        }
+     }
+ }
+--- a/src/Limelight.h
++++ b/src/Limelight.h
+@@ -500,6 +500,14 @@
+ // This callback is invoked to set a controller's RGB LED (if present).
+ typedef void(*ConnListenerSetControllerLED)(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t b);
+
++// This callback is invoked to update the local cursor shape from the host (Velvet Local Cursor Protocol).
++typedef void(*ConnListenerSetCursorShape)(bool visible, uint16_t width, uint16_t height,
++                                          int16_t hotspotX, int16_t hotspotY, uint32_t shapeHash,
++                                          const uint8_t* rgbaData, uint32_t rgbaLength);
++
++// This callback is invoked when clipboard text arrives from the host (Velvet Clipboard Sync v1).
++typedef void(*ConnListenerSetClipboardText)(const char* utf8Text, uint32_t length, uint8_t flags);
++
+ typedef struct _CONNECTION_LISTENER_CALLBACKS {
+     ConnListenerStageStarting stageStarting;
+     ConnListenerStageComplete stageComplete;
+@@ -513,6 +521,8 @@
+     ConnListenerSetMotionEventState setMotionEventState;
+     ConnListenerSetControllerLED setControllerLED;
+     ConnListenerSetAdaptiveTriggers setAdaptiveTriggers;
++    ConnListenerSetCursorShape setCursorShape;
++    ConnListenerSetClipboardText setClipboardText;
+ } CONNECTION_LISTENER_CALLBACKS, *PCONNECTION_LISTENER_CALLBACKS;
+
+ // Use this function to zero the connection callbacks when allocated on the stack or heap
+@@ -1033,7 +1043,13 @@
+ // This function returns any extended feature flags supported by the host.
+ #define LI_FF_PEN_TOUCH_EVENTS        0x01 // LiSendTouchEvent()/LiSendPenEvent() supported
+ #define LI_FF_CONTROLLER_TOUCH_EVENTS 0x02 // LiSendControllerTouchEvent() supported
++#define LI_FF_VELVET_LOCAL_CURSOR     0x00010000
++#define LI_FF_VELVET_CLIPBOARD_SYNC   0x00040000
+ uint32_t LiGetHostFeatureFlags(void);
++
++// Enable or disable the corresponding mode on a compatible Sunshine host.
++int LiSendLocalCursorMode(bool enabled);
++int LiSendClipboardSyncMode(bool enabled);
+
+ // This function returns a pairing PIN string. It must be freed by calling LiFreePairingPin().
+ char* LiGeneratePairingPin(void);
+--- a/src/SdpGenerator.c
++++ b/src/SdpGenerator.c
+@@ -270,6 +270,7 @@
+
+     if (IS_SUNSHINE()) {
+         // Send client feature flags to Sunshine hosts
+-        uint32_t moonlightFeatureFlags = ML_FF_FEC_STATUS | ML_FF_SESSION_ID_V1;
++        uint32_t moonlightFeatureFlags = ML_FF_FEC_STATUS | ML_FF_SESSION_ID_V1 |
++                                         LI_FF_VELVET_LOCAL_CURSOR | LI_FF_VELVET_CLIPBOARD_SYNC;
+         snprintf(payloadStr, sizeof(payloadStr), "%" PRIu32, moonlightFeatureFlags);
+         err |= addAttributeString(&optionHead, "x-ml-general.featureFlags", payloadStr);

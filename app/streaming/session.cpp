@@ -28,6 +28,7 @@
 #define SDL_CODE_GAMECONTROLLER_SET_MOTION_EVENT_STATE 103
 #define SDL_CODE_GAMECONTROLLER_SET_CONTROLLER_LED 104
 #define SDL_CODE_GAMECONTROLLER_SET_ADAPTIVE_TRIGGERS 105
+#define SDL_CODE_VELVET_CONTROL_UPDATE 106
 
 #include <openssl/rand.h>
 
@@ -63,11 +64,80 @@ CONNECTION_LISTENER_CALLBACKS Session::k_ConnCallbacks = {
     Session::clRumbleTriggers,
     Session::clSetMotionEventState,
     Session::clSetControllerLED,
-    Session::clSetAdaptiveTriggers
+    Session::clSetAdaptiveTriggers,
+    Session::clSetCursorShape,
+    Session::clSetClipboardText
 };
 
 Session* Session::s_ActiveSession;
 QSemaphore Session::s_ActiveSessionSemaphore(1);
+
+void Session::wakeForVelvetControlUpdate()
+{
+    if (!m_VelvetControlPending.exchange(true)) {
+        SDL_Event event = {};
+        event.type = SDL_USEREVENT;
+        event.user.code = SDL_CODE_VELVET_CONTROL_UPDATE;
+        SDL_PushEvent(&event);
+    }
+}
+
+void Session::clSetCursorShape(bool visible, uint16_t width, uint16_t height, int16_t hotspotX,
+                               int16_t hotspotY, uint32_t /*shapeHash*/, const uint8_t* rgbaData,
+                               uint32_t rgbaLength)
+{
+    Session* session = s_ActiveSession;
+    {
+        QMutexLocker lock(&session->m_VelvetControlMutex);
+        if (!session->m_PendingCursorUpdate) {
+            session->m_PendingCursorUpdate.emplace();
+        }
+        auto& update = *session->m_PendingCursorUpdate;
+        update.visible = visible;
+        // A visibility-only packet can follow an image before SDL handles the update.
+        if (rgbaData != nullptr && width > 0 && height > 0 &&
+            rgbaLength == uint32_t(width) * height * 4u) {
+            update.image = QImage(rgbaData, width, height, width * 4, QImage::Format_RGBA8888).copy();
+            update.hotspot = QPoint(hotspotX, hotspotY);
+        }
+    }
+    session->wakeForVelvetControlUpdate();
+}
+
+void Session::clSetClipboardText(const char* utf8Text, uint32_t length, uint8_t /*flags*/)
+{
+    Session* session = s_ActiveSession;
+    if (!session->m_VelvetClipboardActive.load() || length == 0 || memchr(utf8Text, '\0', length) != nullptr) {
+        return;
+    }
+    {
+        QMutexLocker lock(&session->m_VelvetControlMutex);
+        session->m_PendingClipboardText = QByteArray(utf8Text, int(length));
+    }
+    session->wakeForVelvetControlUpdate();
+}
+
+void Session::applyVelvetControlUpdates()
+{
+    if (!m_VelvetControlPending.exchange(false)) {
+        return;
+    }
+
+    std::optional<CursorUpdate> cursor;
+    QByteArray clipboardText;
+    {
+        QMutexLocker lock(&m_VelvetControlMutex);
+        cursor.swap(m_PendingCursorUpdate);
+        clipboardText.swap(m_PendingClipboardText);
+    }
+    if (cursor) {
+        m_InputHandler->updateLocalCursor(cursor->visible, cursor->image, cursor->hotspot);
+    }
+    if (m_VelvetClipboardActive.load() && !clipboardText.isEmpty() &&
+        SDL_SetClipboardText(clipboardText.constData()) != 0) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Could not set local clipboard: %s", SDL_GetError());
+    }
+}
 
 void Session::clStageStarting(int stage)
 {
@@ -1574,6 +1644,9 @@ void Session::toggleFullscreen()
 
 void Session::notifyMouseEmulationMode(bool enabled)
 {
+    if (enabled) {
+        m_InputHandler->stopLocalCursor();
+    }
     m_MouseEmulationRefCount += enabled ? 1 : -1;
     SDL_assert(m_MouseEmulationRefCount >= 0);
 
@@ -1908,6 +1981,17 @@ void Session::exec()
 
     m_InputHandler->setWindow(m_Window);
 
+    const uint32_t hostFeatures = LiGetHostFeatureFlags();
+    if (m_Preferences->velvetLocalCursor && (hostFeatures & LI_FF_VELVET_LOCAL_CURSOR)) {
+        m_InputHandler->startLocalCursor();
+    }
+    if (m_Preferences->velvetClipboardSync && (hostFeatures & LI_FF_VELVET_CLIPBOARD_SYNC)) {
+        m_VelvetClipboardActive.store(true);
+        if (LiSendClipboardSyncMode(true) != 0) {
+            m_VelvetClipboardActive.store(false);
+        }
+    }
+
     QImage windowIcon = QImage(":/res/velvet-moon.png")
                             .scaled(ICON_SIZE, ICON_SIZE, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
                             .convertToFormat(QImage::Format_RGBA8888);
@@ -1991,6 +2075,8 @@ void Session::exec()
     // because we want to suspend all Qt processing until the stream is over.
     SDL_Event event;
     for (;;) {
+        applyVelvetControlUpdates();
+        m_InputHandler->checkLocalCursorTimeout();
 #if SDL_VERSION_ATLEAST(2, 0, 18) && !defined(STEAM_LINK)
         // SDL 2.0.18 has a proper wait event implementation that uses platform
         // support to block on events rather than polling on Windows, macOS, X11,
@@ -2030,6 +2116,9 @@ void Session::exec()
 
         case SDL_USEREVENT:
             switch (event.user.code) {
+            case SDL_CODE_VELVET_CONTROL_UPDATE:
+                // The main loop reads the latest update from the mailbox.
+                break;
             case SDL_CODE_FRAME_READY:
                 if (m_VideoDecoder != nullptr) {
                     m_VideoDecoder->renderFrameOnMainThread();
@@ -2341,6 +2430,10 @@ DispatchDeferredCleanup:
     // Uncapture the mouse and hide the window immediately,
     // so we can return to the Qt GUI ASAP.
     m_InputHandler->setCaptureActive(false);
+    m_InputHandler->stopLocalCursor();
+    if (m_VelvetClipboardActive.exchange(false)) {
+        LiSendClipboardSyncMode(false);
+    }
     SDL_EnableScreenSaver();
     SDL_SetHint(SDL_HINT_TIMER_RESOLUTION, "0");
     if (QGuiApplication::platformName() == "eglfs") {

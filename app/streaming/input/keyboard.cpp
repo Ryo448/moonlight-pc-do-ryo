@@ -70,24 +70,27 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
                                                             !Session::get()->getOverlayManager().isOverlayEnabled(Overlay::OverlayDebug));
         break;
 
-    case KeyComboToggleMouseMode:
+    case KeyComboToggleMouseMode: {
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                     "Detected mouse mode toggle combo");
 
-        // Uncapture input
+        // Switch to the other mouse mode for the rest of this stream.
+        const bool wasAbsolute = usesAbsoluteMouseInput();
         setCaptureActive(false);
-
-        // Toggle mouse mode
-        m_AbsoluteMouseMode = !m_AbsoluteMouseMode;
-
-        // Recapture input
+        stopLocalCursor();
+        m_AbsoluteMouseMode = !wasAbsolute;
         setCaptureActive(true);
         break;
+    }
 
     case KeyComboToggleCursorHide:
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                     "Detected show mouse combo");
 
+        if (m_LocalCursorEnabled) {
+            // The host controls visibility in this mode.
+            break;
+        }
         if (!SDL_GetRelativeMouseMode()) {
             m_MouseCursorCapturedVisibilityState = !m_MouseCursorCapturedVisibilityState;
             SDL_ShowCursor(m_MouseCursorCapturedVisibilityState);

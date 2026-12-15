@@ -4,10 +4,19 @@ Moonlight Velvet is a desktop edition of the open-source [Moonlight](https://moo
 
 Moonlight also has mobile versions for [Android](https://github.com/moonlight-stream/moonlight-android) and [iOS](https://github.com/moonlight-stream/moonlight-ios).
 
+## Recommended Sunshine host
+
+For the best Moonlight Velvet experience, install the modified Sunshine on the PC you stream from. Both Windows x64 editions are available on the [Sunshine-do-ryo releases page](https://github.com/Ryo448/Sunshine-do-ryo/releases).
+
+- **Sunshine for Windows x64** is the standalone edition for a regular Sunshine setup.
+- **Sunshine Duo for Windows x64** is the edition for use with DuoStream.
+
+These editions support the Velvet protocols for drawing the mouse cursor on the client without waiting for a video frame and for receiving text copied on the host. Both options are enabled by default under **Settings → Input**. With a host that lacks the extensions, streaming and normal mouse input remain available. Clipboard sync requires a compatible host and carries up to 32 KiB of UTF-8 text.
+
 You can follow development on our [Discord server](https://moonlight-stream.org/discord) and help translate Moonlight into your language on [Weblate](https://hosted.weblate.org/projects/moonlight/moonlight-qt/).
 
  [![Build](https://img.shields.io/github/actions/workflow/status/moonlight-stream/moonlight-qt/build.yml?branch=master)](https://github.com/moonlight-stream/moonlight-qt/actions/workflows/build.yml?query=branch%3Amaster)
- [![Downloads](https://img.shields.io/github/downloads/moonlight-stream/moonlight-qt/total)](https://github.com/moonlight-stream/moonlight-qt/releases)
+ [![Downloads](https://img.shields.io/github/downloads/Ryo448/moonlight-pc-do-ryo/total)](https://github.com/Ryo448/moonlight-pc-do-ryo/releases)
  [![Translation Status](https://hosted.weblate.org/widgets/moonlight/-/moonlight-qt/svg-badge.svg)](https://hosted.weblate.org/projects/moonlight/moonlight-qt/)
 
 ## Features
@@ -22,7 +31,8 @@ You can follow development on our [Discord server](https://moonlight-stream.org/
  - Support for passing system-wide keyboard shortcuts like Alt+Tab to the host
  
 ## Downloads
-- [Windows, macOS, and Steam Link](https://github.com/moonlight-stream/moonlight-qt/releases)
+- [Moonlight Velvet installer for Windows x64](https://github.com/Ryo448/moonlight-pc-do-ryo/releases)
+- [Upstream Moonlight for Windows, macOS, and Steam Link](https://github.com/moonlight-stream/moonlight-qt/releases)
 - [Snap (for Ubuntu-based Linux distros)](https://snapcraft.io/moonlight)
 - [Flatpak (for other Linux distros)](https://flathub.org/apps/details/com.moonlight_stream.Moonlight)
 - [AppImage](https://github.com/moonlight-stream/moonlight-qt/releases)

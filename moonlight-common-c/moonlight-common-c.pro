@@ -39,6 +39,25 @@ unix:if(!macx|disable-prebuilts) {
 
 COMMON_C_DIR = $$PWD/moonlight-common-c
 ENET_DIR = $$COMMON_C_DIR/enet
+VELVET_CORE = $$OUT_PWD/velvet-core
+VELVET_PATCH = $$PWD/velvet-protocol.patch
+QMAKE_INTERNAL_INCLUDED_FILES += $$VELVET_PATCH
+
+# Patch a build-directory copy so the pinned upstream submodule stays pristine.
+!build_pass {
+    !mkpath($$VELVET_CORE/src): error("Cannot create the Velvet core build directory.")
+    coreSource = $$system_quote($$system_path($$COMMON_C_DIR/src))
+    coreDestination = $$system_quote($$system_path($$VELVET_CORE/src))
+    equals(QMAKE_HOST.os, Windows) {
+        !system(copy /Y $${coreSource}\\* $$coreDestination > NUL): error("Cannot copy the Moonlight core sources.")
+    } else {
+        !system(cp $${coreSource}/* $$coreDestination): error("Cannot copy the Moonlight core sources.")
+    }
+    !system(git -C $$system_quote($$system_path($$VELVET_CORE)) apply --no-index $$system_quote($$system_path($$VELVET_PATCH))) {
+        error("Cannot apply the Velvet protocol patch to moonlight-common-c. Check the pinned submodule revision.")
+    }
+}
+
 SOURCES += \
     $$ENET_DIR/callbacks.c \
     $$ENET_DIR/compress.c \
@@ -52,33 +71,33 @@ SOURCES += \
     $$COMMON_C_DIR/nanors/deps/obl/oblas_common.c \
     $$COMMON_C_DIR/nanors/deps/obl/oblas_lite.c \
     $$COMMON_C_DIR/nanors/rs.c \
-    $$COMMON_C_DIR/src/AudioStream.c \
-    $$COMMON_C_DIR/src/ByteBuffer.c \
-    $$COMMON_C_DIR/src/Connection.c \
-    $$COMMON_C_DIR/src/ConnectionTester.c \
-    $$COMMON_C_DIR/src/ControlStream.c \
-    $$COMMON_C_DIR/src/FakeCallbacks.c \
-    $$COMMON_C_DIR/src/InputStream.c \
-    $$COMMON_C_DIR/src/LinkedBlockingQueue.c \
-    $$COMMON_C_DIR/src/Misc.c \
-    $$COMMON_C_DIR/src/Pairing.c \
-    $$COMMON_C_DIR/src/Platform.c \
-    $$COMMON_C_DIR/src/PlatformCrypto.c \
-    $$COMMON_C_DIR/src/PlatformSockets.c \
-    $$COMMON_C_DIR/src/RtpAudioQueue.c \
-    $$COMMON_C_DIR/src/RtpVideoQueue.c \
-    $$COMMON_C_DIR/src/RtspConnection.c \
-    $$COMMON_C_DIR/src/RtspParser.c \
-    $$COMMON_C_DIR/src/SdpGenerator.c \
-    $$COMMON_C_DIR/src/SimpleStun.c \
-    $$COMMON_C_DIR/src/VideoDepacketizer.c \
-    $$COMMON_C_DIR/src/VideoFormats.c \
-    $$COMMON_C_DIR/src/VideoStream.c
+    $$VELVET_CORE/src/AudioStream.c \
+    $$VELVET_CORE/src/ByteBuffer.c \
+    $$VELVET_CORE/src/Connection.c \
+    $$VELVET_CORE/src/ConnectionTester.c \
+    $$VELVET_CORE/src/ControlStream.c \
+    $$VELVET_CORE/src/FakeCallbacks.c \
+    $$VELVET_CORE/src/InputStream.c \
+    $$VELVET_CORE/src/LinkedBlockingQueue.c \
+    $$VELVET_CORE/src/Misc.c \
+    $$VELVET_CORE/src/Pairing.c \
+    $$VELVET_CORE/src/Platform.c \
+    $$VELVET_CORE/src/PlatformCrypto.c \
+    $$VELVET_CORE/src/PlatformSockets.c \
+    $$VELVET_CORE/src/RtpAudioQueue.c \
+    $$VELVET_CORE/src/RtpVideoQueue.c \
+    $$VELVET_CORE/src/RtspConnection.c \
+    $$VELVET_CORE/src/RtspParser.c \
+    $$VELVET_CORE/src/SdpGenerator.c \
+    $$VELVET_CORE/src/SimpleStun.c \
+    $$VELVET_CORE/src/VideoDepacketizer.c \
+    $$VELVET_CORE/src/VideoFormats.c \
+    $$VELVET_CORE/src/VideoStream.c
 HEADERS += \
-    $$COMMON_C_DIR/src/Limelight.h
+    $$VELVET_CORE/src/Limelight.h
 INCLUDEPATH += \
     $$ENET_DIR/include \
-    $$COMMON_C_DIR/src \
+    $$VELVET_CORE/src \
     $$COMMON_C_DIR/nanors \
     $$COMMON_C_DIR/nanors/deps \
     $$COMMON_C_DIR/nanors/deps/obl

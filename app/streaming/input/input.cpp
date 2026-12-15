@@ -216,6 +216,11 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
 
 SdlInputHandler::~SdlInputHandler()
 {
+    if (m_LocalCursor != nullptr) {
+        SDL_SetCursor(SDL_GetDefaultCursor());
+        SDL_FreeCursor(m_LocalCursor);
+    }
+
     for (int i = 0; i < MAX_GAMEPADS; i++) {
         if (m_GamepadState[i].mouseEmulationTimer != 0) {
             Session::get()->notifyMouseEmulationMode(false);
@@ -274,7 +279,7 @@ void SdlInputHandler::notifyFocusLost()
     // This lets user to interact with our window's title bar and with the buttons in it.
     // Doing this while the window is full-screen breaks the transition out of FS
     // (desktop and exclusive), so we must check for that before releasing mouse capture.
-    if (!(SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN) && !m_AbsoluteMouseMode) {
+    if (!(SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN) && !usesAbsoluteMouseInput()) {
         setCaptureActive(false);
     }
 
@@ -352,14 +357,16 @@ void SdlInputHandler::setCaptureActive(bool active)
 {
     if (active) {
         // If we're in relative mode, try to activate SDL's relative mouse mode
-        if (m_AbsoluteMouseMode || SDL_SetRelativeMouseMode(SDL_TRUE) < 0) {
+        if (usesAbsoluteMouseInput() || SDL_SetRelativeMouseMode(SDL_TRUE) < 0) {
             // Relative mouse mode didn't work or was disabled, so we'll just hide the cursor
-            SDL_ShowCursor(m_MouseCursorCapturedVisibilityState);
             m_FakeMouseCaptureActive = true;
+            if (!m_LocalCursorEnabled || !usesAbsoluteMouseInput()) {
+                SDL_ShowCursor(m_MouseCursorCapturedVisibilityState);
+            }
         }
 
         // Synchronize the client and host cursor when activating absolute capture
-        if (m_AbsoluteMouseMode) {
+        if (usesAbsoluteMouseInput()) {
             int mouseX, mouseY;
             int windowX, windowY;
 
@@ -372,7 +379,11 @@ void SdlInputHandler::setCaptureActive(bool active)
             mouseX -= windowX;
             mouseY -= windowY;
 
-            if (isMouseInVideoRegion(mouseX, mouseY)) {
+            const bool inVideoRegion = isMouseInVideoRegion(mouseX, mouseY);
+            if (m_LocalCursorEnabled) {
+                updateMouseCursor(inVideoRegion);
+            }
+            if (inVideoRegion) {
                 // Synthesize a mouse event to synchronize the cursor
                 SDL_MouseMotionEvent motionEvent = {};
                 motionEvent.type = SDL_MOUSEMOTION;
@@ -387,6 +398,9 @@ void SdlInputHandler::setCaptureActive(bool active)
     else {
         if (m_FakeMouseCaptureActive) {
             // Display the cursor again
+            if (m_LocalCursorEnabled) {
+                SDL_SetCursor(SDL_GetDefaultCursor());
+            }
             SDL_ShowCursor(SDL_ENABLE);
             m_FakeMouseCaptureActive = false;
         }
@@ -423,6 +437,9 @@ void SdlInputHandler::handleTouchFingerEvent(SDL_TouchFingerEvent* event)
         handleAbsoluteFingerEvent(event);
     }
     else {
+        if (event->type == SDL_FINGERDOWN) {
+            stopLocalCursor();
+        }
         handleRelativeFingerEvent(event);
     }
 }

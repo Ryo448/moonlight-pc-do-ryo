@@ -1,8 +1,13 @@
 #pragma once
 
 #include <QMap>
+#include <QImage>
+#include <QMutex>
 #include <QSemaphore>
 #include <QQuickWindow>
+
+#include <atomic>
+#include <optional>
 
 #include <Limelight.h>
 #include <opus_multistream.h>
@@ -222,6 +227,12 @@ private:
     static
     void clSetAdaptiveTriggers(uint16_t controllerNumber, uint8_t eventFlags, uint8_t typeLeft, uint8_t typeRight, uint8_t *left, uint8_t *right);
 
+    static void clSetCursorShape(bool visible, uint16_t width, uint16_t height, int16_t hotspotX,
+                                 int16_t hotspotY, uint32_t shapeHash, const uint8_t* rgbaData, uint32_t rgbaLength);
+    static void clSetClipboardText(const char* utf8Text, uint32_t length, uint8_t flags);
+    void wakeForVelvetControlUpdate();
+    void applyVelvetControlUpdates();
+
     static
     int arInit(int audioConfiguration,
                const POPUS_MULTISTREAM_CONFIGURATION opusConfig,
@@ -279,6 +290,17 @@ private:
     Uint32 m_DropAudioEndTime;
 
     Overlay::OverlayManager m_OverlayManager;
+
+    struct CursorUpdate {
+        bool visible = false;
+        QImage image;
+        QPoint hotspot;
+    };
+    QMutex m_VelvetControlMutex;
+    std::optional<CursorUpdate> m_PendingCursorUpdate;
+    QByteArray m_PendingClipboardText;
+    std::atomic<bool> m_VelvetControlPending{false};
+    std::atomic<bool> m_VelvetClipboardActive{false};
 
     static CONNECTION_LISTENER_CALLBACKS k_ConnCallbacks;
     static Session* s_ActiveSession;

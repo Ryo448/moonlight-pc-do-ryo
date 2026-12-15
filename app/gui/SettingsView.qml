@@ -1368,6 +1368,30 @@ Flickable {
                                   qsTr("NOTE: Due to a bug in GeForce Experience, this option may not work properly if your host PC has multiple monitors.")
                 }
 
+                VelvetCheckBox {
+                    width: parent.width
+                    hoverEnabled: true
+                    text: qsTr("Use Velvet local cursor when available")
+                    font.pointSize: 12
+                    checked: StreamingPreferences.velvetLocalCursor
+                    onToggled: StreamingPreferences.velvetLocalCursor = checked
+                    ToolTip.delay: 800
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Draw the cursor on this PC when the host supports it. Games that hide the cursor continue to use normal mouse input.")
+                }
+
+                VelvetCheckBox {
+                    width: parent.width
+                    hoverEnabled: true
+                    text: qsTr("Receive clipboard text from the host")
+                    font.pointSize: 12
+                    checked: StreamingPreferences.velvetClipboardSync
+                    onToggled: StreamingPreferences.velvetClipboardSync = checked
+                    ToolTip.delay: 800
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("During a stream, text copied on a compatible Sunshine host replaces the clipboard text on this PC.")
+                }
+
                 Row {
                     spacing: 5
                     width: parent.width

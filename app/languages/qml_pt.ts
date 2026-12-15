@@ -703,6 +703,22 @@
 <context>
     <name>SettingsView</name>
     <message>
+        <source>Use Velvet local cursor when available</source>
+        <translation>Usar o cursor local Velvet quando disponível</translation>
+    </message>
+    <message>
+        <source>Draw the cursor on this PC when the host supports it. Games that hide the cursor continue to use normal mouse input.</source>
+        <translation>Mostra o cursor neste PC quando o anfitrião é compatível. Os jogos que ocultam o cursor continuam a usar o rato no modo normal.</translation>
+    </message>
+    <message>
+        <source>Receive clipboard text from the host</source>
+        <translation>Receber texto da área de transferência do anfitrião</translation>
+    </message>
+    <message>
+        <source>During a stream, text copied on a compatible Sunshine host replaces the clipboard text on this PC.</source>
+        <translation>Durante a transmissão, o texto copiado num anfitrião Sunshine compatível substitui o texto na área de transferência deste PC.</translation>
+    </message>
+    <message>
         <location filename="../gui/SettingsView.qml" line="13"/>
         <source>Settings</source>
         <translation>Configurações</translation>

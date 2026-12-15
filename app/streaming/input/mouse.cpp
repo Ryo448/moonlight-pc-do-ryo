@@ -4,8 +4,115 @@
 #include "SDL_compat.h"
 #include "streaming/streamutils.h"
 
+#include <QImage>
+#include <QPoint>
+
+void SdlInputHandler::startLocalCursor()
+{
+    if (SDL_GetDefaultCursor() == nullptr || LiSendLocalCursorMode(true) != 0) {
+        return;
+    }
+
+    m_LocalCursorEnabled = true;
+    m_WaitingForLocalCursor = true;
+    m_LocalCursorResponseDeadline = SDL_GetTicks() + 2000;
+}
+
+void SdlInputHandler::stopLocalCursor()
+{
+    if (!m_LocalCursorEnabled) {
+        return;
+    }
+
+    const bool recapture = isCaptureActive();
+    if (recapture) {
+        setCaptureActive(false);
+    }
+    m_LocalCursorEnabled = false;
+    m_WaitingForLocalCursor = false;
+    m_HostCursorVisible = false;
+    LiSendLocalCursorMode(false);
+    SDL_SetCursor(SDL_GetDefaultCursor());
+    if (recapture) {
+        setCaptureActive(true);
+    }
+}
+
+void SdlInputHandler::checkLocalCursorTimeout()
+{
+    if (m_WaitingForLocalCursor && SDL_TICKS_PASSED(SDL_GetTicks(), m_LocalCursorResponseDeadline)) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "No Velvet cursor update received. Restoring normal mouse input.");
+        stopLocalCursor();
+    }
+}
+
+void SdlInputHandler::updateLocalCursor(bool visible, const QImage& image, const QPoint& hotspot)
+{
+    if (!m_LocalCursorEnabled) {
+        return;
+    }
+
+    if (!image.isNull()) {
+        SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormatFrom(const_cast<uchar*>(image.constBits()),
+                                                                  image.width(), image.height(), 32,
+                                                                  image.bytesPerLine(), SDL_PIXELFORMAT_RGBA32);
+        SDL_Cursor* cursor = surface == nullptr ? nullptr :
+            SDL_CreateColorCursor(surface, qBound(0, hotspot.x(), image.width() - 1),
+                                  qBound(0, hotspot.y(), image.height() - 1));
+        if (surface != nullptr) {
+            SDL_FreeSurface(surface);
+        }
+        if (cursor == nullptr) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Cannot display Velvet cursor. Restoring normal mouse input.");
+            stopLocalCursor();
+            return;
+        }
+        if (m_LocalCursor != nullptr) {
+            SDL_SetCursor(SDL_GetDefaultCursor());
+            SDL_FreeCursor(m_LocalCursor);
+        }
+        m_LocalCursor = cursor;
+    }
+
+    // Games frequently hide the host cursor while using raw relative mouse input.
+    const bool recapture = !m_AbsoluteMouseMode && visible != m_HostCursorVisible && isCaptureActive();
+    if (recapture) {
+        setCaptureActive(false);
+    }
+    m_HostCursorVisible = visible;
+    m_WaitingForLocalCursor = false;
+    if (recapture) {
+        setCaptureActive(true);
+    }
+    else if (isCaptureActive() && !SDL_GetRelativeMouseMode()) {
+        int mouseX, mouseY;
+        SDL_GetMouseState(&mouseX, &mouseY);
+        updateMouseCursor(isMouseInVideoRegion(mouseX, mouseY));
+    }
+}
+
+bool SdlInputHandler::usesAbsoluteMouseInput() const
+{
+    return m_AbsoluteMouseMode || (m_LocalCursorEnabled && m_HostCursorVisible);
+}
+
+void SdlInputHandler::updateMouseCursor(bool inVideoRegion)
+{
+    if (m_LocalCursorEnabled) {
+        const bool showLocalCursor = m_HostCursorVisible && inVideoRegion;
+        SDL_SetCursor(showLocalCursor && m_LocalCursor != nullptr ? m_LocalCursor : SDL_GetDefaultCursor());
+        SDL_ShowCursor(inVideoRegion && !showLocalCursor ? SDL_DISABLE : SDL_ENABLE);
+    }
+    else {
+        SDL_ShowCursor(inVideoRegion ? m_MouseCursorCapturedVisibilityState : SDL_ENABLE);
+    }
+}
+
 void SdlInputHandler::notifyMouseLeave()
 {
+    if (m_LocalCursorEnabled && !SDL_GetRelativeMouseMode()) {
+        updateMouseCursor(false);
+    }
     if (m_NeedsManualCaptureOnLeave) {
         // SDL on Windows doesn't send the mouse button up until the mouse re-enters the window
         // after leaving it. This breaks some of the Aero snap gestures, so we'll capture it to
@@ -13,7 +120,7 @@ void SdlInputHandler::notifyMouseLeave()
         //
         // On macOS and X11, capturing the mouse allows us to receive mouse motion outside the
         // window (button up already worked without capture).
-        if (m_AbsoluteMouseMode && isCaptureActive()) {
+        if (usesAbsoluteMouseInput() && isCaptureActive()) {
             // NB: Not using SDL_GetGlobalMouseState() because we want our state not the system's
             Uint32 mouseState = SDL_GetMouseState(nullptr, nullptr);
             for (Uint32 button = SDL_BUTTON_LEFT; button <= SDL_BUTTON_X2; button++) {
@@ -48,7 +155,7 @@ void SdlInputHandler::handleMouseButtonEvent(SDL_MouseButtonEvent* event)
         // Not capturing
         return;
     }
-    else if (m_AbsoluteMouseMode && !isMouseInVideoRegion(event->x, event->y) && event->state == SDL_PRESSED) {
+    else if (usesAbsoluteMouseInput() && !isMouseInVideoRegion(event->x, event->y) && event->state == SDL_PRESSED) {
         // Ignore button presses outside the video region, but allow button releases
         return;
     }
@@ -119,7 +226,7 @@ void SdlInputHandler::handleMouseMotionEvent(SDL_MouseMotionEvent* event)
     // We should not reference the original event anymore
     event = nullptr;
 
-    if (m_AbsoluteMouseMode) {
+    if (usesAbsoluteMouseInput()) {
         int windowWidth, windowHeight;
         SDL_GetWindowSize(m_Window, &windowWidth, &windowHeight);
 
@@ -163,7 +270,7 @@ void SdlInputHandler::handleMouseMotionEvent(SDL_MouseMotionEvent* event)
 
         // Adjust the cursor visibility if applicable
         if (mouseInVideoRegion ^ m_MouseWasInVideoRegion) {
-            SDL_ShowCursor((mouseInVideoRegion && m_MouseCursorCapturedVisibilityState == SDL_DISABLE) ? SDL_DISABLE : SDL_ENABLE);
+            updateMouseCursor(mouseInVideoRegion);
             if (!mouseInVideoRegion && buttonState != 0) {
                 // If we still have a button pressed on leave, wait for that to come up
                 // before we stop sending mouse position events.
@@ -189,7 +296,7 @@ void SdlInputHandler::handleMouseWheelEvent(SDL_MouseWheelEvent* event)
         return;
     }
 
-    if (m_AbsoluteMouseMode) {
+    if (usesAbsoluteMouseInput()) {
         int mouseX, mouseY;
         SDL_GetMouseState(&mouseX, &mouseY);
         if (!isMouseInVideoRegion(mouseX, mouseY)) {

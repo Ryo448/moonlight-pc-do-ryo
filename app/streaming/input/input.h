@@ -8,6 +8,9 @@
 #include <QSet>
 #include <QStringList>
 
+class QImage;
+class QPoint;
+
 struct GamepadState {
     SDL_GameController* controller;
     SDL_JoystickID jsId;
@@ -92,6 +95,11 @@ public:
     ~SdlInputHandler();
 
     void setWindow(SDL_Window* window);
+
+    void startLocalCursor();
+    void stopLocalCursor();
+    void updateLocalCursor(bool visible, const QImage& image, const QPoint& hotspot);
+    void checkLocalCursorTimeout();
 
     void handleKeyEvent(SDL_KeyboardEvent* event);
 
@@ -187,6 +195,9 @@ private:
 
     void disableTouchFeedback();
 
+    bool usesAbsoluteMouseInput() const;
+    void updateMouseCursor(bool inVideoRegion);
+
     void handleRelativeFingerEvent(SDL_TouchFingerEvent* event);
 
     void performSpecialKeyCombo(KeyCombo combo);
@@ -229,6 +240,11 @@ private:
     QStringList m_IgnoreDeviceGuids;
     StreamingPreferences::CaptureSysKeysMode m_CaptureSystemKeysMode;
     int m_MouseCursorCapturedVisibilityState;
+    SDL_Cursor* m_LocalCursor = nullptr;
+    bool m_LocalCursorEnabled = false;
+    bool m_HostCursorVisible = false;
+    Uint32 m_LocalCursorResponseDeadline = 0;
+    bool m_WaitingForLocalCursor = false;
 
     struct {
         KeyCombo keyCombo;
