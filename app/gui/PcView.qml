@@ -1,6 +1,7 @@
 import QtQuick 2.9
 import QtQuick.Controls 2.2
 import QtQuick.Layouts 1.3
+import "Velvet.js" as Velvet
 
 import ComputerModel 1.0
 
@@ -15,9 +16,14 @@ CenteredGridView {
     id: pcGrid
     focus: true
     activeFocusOnTab: true
-    topMargin: 20
-    bottomMargin: 5
-    cellWidth: 310; cellHeight: 330;
+    clip: true
+    minMargin: window.width >= 780 ? 28 : 12
+    topMargin: 18
+    bottomMargin: 18
+    readonly property int columns: Math.max(1, Math.min(4, Math.floor(availableWidth / 320)))
+    cellWidth: Math.max(1, Math.min(400, availableWidth / columns))
+    horizontalMargin: minMargin
+    cellHeight: 128
     objectName: qsTr("Computers")
 
     Component.onCompleted: {
@@ -82,98 +88,173 @@ CenteredGridView {
         return model
     }
 
-    Row {
+    ColumnLayout {
         anchors.centerIn: parent
-        spacing: 5
+        width: Math.min(parent.width - 40, 480)
+        spacing: 10
         visible: pcGrid.count === 0
 
+        Image {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredWidth: pcGrid.height >= 360 ? 138 : 80
+            Layout.preferredHeight: width
+            source: "qrc:/res/velvet-moon.png"
+            sourceSize.width: 300
+            sourceSize.height: 300
+            fillMode: Image.PreserveAspectFit
+            mipmap: true
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: qsTr("Connect to a PC")
+            font.pixelSize: 32
+            font.weight: Font.DemiBold
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: StreamingPreferences.enableMdns ?
+                      qsTr("Searching for compatible hosts on your local network...") :
+                      qsTr("Automatic PC discovery is disabled. Add your PC manually.")
+            color: Velvet.muted
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+        }
+
         BusyIndicator {
-            id: searchSpinner
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredWidth: 23
+            Layout.preferredHeight: 23
             visible: StreamingPreferences.enableMdns
             running: visible
         }
 
-        Label {
-            height: searchSpinner.height
-            elide: Label.ElideRight
-            text: StreamingPreferences.enableMdns ? qsTr("Searching for compatible hosts on your local network...")
-                                                  : qsTr("Automatic PC discovery is disabled. Add your PC manually.")
-            font.pointSize: 20
-            verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.Wrap
+        NavigableToolButton {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: 6
+            Layout.preferredWidth: Math.max(132, contentItem.implicitWidth + 24)
+            emphasized: true
+            text: qsTr("Add PC")
+            iconSource: "qrc:/res/ic_add_to_queue_white_48px.svg"
+            display: AbstractButton.TextBesideIcon
+            onClicked: window.openAddPc()
         }
     }
 
     model: computerModel
 
     delegate: NavigableItemDelegate {
-        width: 300; height: 320;
+        id: hostCard
+        width: pcGrid.cellWidth - 12
+        height: pcGrid.cellHeight - 12
         grid: pcGrid
+        hoverEnabled: true
 
-        property alias pcContextMenu : pcContextMenuLoader.item
+        property alias pcContextMenu: pcContextMenuLoader.item
+        readonly property bool needsPairing: !model.statusUnknown && model.online && !model.paired
+        readonly property bool ready: !model.statusUnknown && model.online && model.paired
+        readonly property string statusText: model.statusUnknown ? qsTr("Checking…") :
+                                                 needsPairing ? qsTr("Unpaired") :
+                                                 ready ? qsTr("Online") : qsTr("Offline")
 
-        Image {
-            id: pcIcon
-            anchors.horizontalCenter: parent.horizontalCenter
-            source: "qrc:/res/desktop_windows-48px.svg"
-            sourceSize {
-                width: 200
-                height: 200
+        Accessible.name: model.name
+        Accessible.description: statusText
+
+        background: Rectangle {
+            radius: 16
+            color: hostCard.down ? Velvet.wine : hostCard.hovered ? Velvet.raised : Velvet.surface
+            border.color: hostCard.highlighted || hostCard.visualFocus ? Velvet.focus :
+                          hostCard.ready ? "#6B3946" : Velvet.outline
+            border.width: hostCard.highlighted || hostCard.visualFocus ? 2 : 1
+        }
+
+        Rectangle {
+            id: hostTile
+            anchors.left: parent.left
+            anchors.leftMargin: 16
+            anchors.verticalCenter: parent.verticalCenter
+            width: 54
+            height: 54
+            radius: 14
+            color: hostCard.needsPairing ? Velvet.amberSurface : hostCard.ready ? Velvet.wine : Velvet.raised
+
+            Image {
+                anchors.centerIn: parent
+                width: 26
+                height: 26
+                visible: !model.statusUnknown
+                source: hostCard.needsPairing ? "qrc:/res/baseline-lock-24px.svg" :
+                            "qrc:/res/desktop_windows-48px.svg"
+            }
+
+            BusyIndicator {
+                anchors.centerIn: parent
+                width: 26
+                height: 26
+                visible: model.statusUnknown
+                running: visible
             }
         }
 
-        Image {
-            // TODO: Tooltip
-            id: stateIcon
-            anchors.horizontalCenter: pcIcon.horizontalCenter
-            anchors.verticalCenter: pcIcon.verticalCenter
-            anchors.verticalCenterOffset: !model.online ? -18 : -16
-            visible: !model.statusUnknown && (!model.online || !model.paired)
-            source: !model.online ? "qrc:/res/warning_FILL1_wght300_GRAD200_opsz24.svg" : "qrc:/res/baseline-lock-24px.svg"
-            sourceSize {
-                width: !model.online ? 75 : 70
-                height: !model.online ? 75 : 70
+        Column {
+            anchors.left: hostTile.right
+            anchors.right: hostOptions.left
+            anchors.leftMargin: 14
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 7
+
+            Label {
+                id: pcNameText
+                width: parent.width
+                text: model.name
+                font.pixelSize: 19
+                font.weight: Font.DemiBold
+                elide: Text.ElideRight
+            }
+
+            Label {
+                width: parent.width
+                text: hostCard.statusText
+                color: hostCard.needsPairing ? Velvet.amber : hostCard.ready ? Velvet.focus : Velvet.muted
+                font.pixelSize: 13
+                elide: Text.ElideRight
             }
         }
 
-        BusyIndicator {
-            id: statusUnknownSpinner
-            anchors.horizontalCenter: pcIcon.horizontalCenter
-            anchors.verticalCenter: pcIcon.verticalCenter
-            anchors.verticalCenterOffset: -15
-            width: 75
-            height: 75
-            visible: model.statusUnknown
-            running: visible
+        NavigableToolButton {
+            id: hostOptions
+            anchors.right: parent.right
+            anchors.rightMargin: 12
+            anchors.verticalCenter: parent.verticalCenter
+            width: 38
+            height: 38
+            focusPolicy: Qt.NoFocus
+            iconSource: "qrc:/res/velvet-more.svg"
+            Accessible.name: qsTr("More options")
+            ToolTip.text: Accessible.name
+            ToolTip.visible: hovered && !pcContextMenu.visible
+            onClicked: pcContextMenu.open()
         }
 
-        Label {
-            id: pcNameText
-            text: model.name
-
-            width: parent.width
-            anchors.top: pcIcon.bottom
-            anchors.bottom: parent.bottom
-            font.pointSize: 30
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            elide: Text.ElideRight
-        }
-
-        // Display a tooltip with the full name if it's truncated
         ToolTip.text: model.name
-        ToolTip.delay: 1000
-        ToolTip.timeout: 5000
+        ToolTip.delay: 800
         ToolTip.visible: (hovered || highlighted) && pcNameText.truncated
+
+        onContextMenuRequested: pcContextMenu.open()
 
         Loader {
             id: pcContextMenuLoader
-            asynchronous: true
             sourceComponent: NavigableMenu {
                 id: pcContextMenu
-                initiator: pcContextMenuLoader.parent
+                initiator: hostCard
+                x: hostOptions.x + hostOptions.width - width
+                y: hostOptions.y + hostOptions.height + 4
                 MenuItem {
-                    text: qsTr("PC Status: %1").arg(model.online ? qsTr("Online") : qsTr("Offline"))
+                    text: qsTr("PC Status: %1").arg(hostCard.statusText)
                     font.bold: true
                     enabled: false
                 }

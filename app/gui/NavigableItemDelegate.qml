@@ -3,8 +3,16 @@ import QtQuick.Controls 2.2
 
 ItemDelegate {
     property GridView grid
+    signal contextMenuRequested()
 
     highlighted: grid.activeFocus && grid.currentItem === this
+
+    Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier) {
+            contextMenuRequested()
+            event.accepted = true
+        }
+    }
 
     Keys.onLeftPressed: {
         grid.moveCurrentIndexLeft()

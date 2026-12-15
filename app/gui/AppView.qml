@@ -1,6 +1,6 @@
 import QtQuick 2.9
 import QtQuick.Controls 2.2
-import QtQuick.Controls.Material 2.2
+import "Velvet.js" as Velvet
 
 import AppModel 1.0
 import ComputerManager 1.0
@@ -16,9 +16,12 @@ CenteredGridView {
     id: appGrid
     focus: true
     activeFocusOnTab: true
-    topMargin: 20
-    bottomMargin: 5
-    cellWidth: 230; cellHeight: 297;
+    clip: true
+    minMargin: window.width >= 780 ? 28 : 12
+    topMargin: 18
+    bottomMargin: 18
+    cellWidth: 196
+    cellHeight: 286
 
     function computerLost()
     {
@@ -71,137 +74,114 @@ CenteredGridView {
     model: appModel
 
     delegate: NavigableItemDelegate {
-        width: 220; height: 287;
+        id: appCard
+        width: appGrid.cellWidth - 12
+        height: appGrid.cellHeight - 12
         grid: appGrid
+        hoverEnabled: true
 
         property alias appContextMenu: appContextMenuLoader.item
-        property alias appNameText: appNameTextLoader.item
 
-        // Dim the app if it's hidden
-        opacity: model.hidden ? 0.4 : 1.0
+        Accessible.name: model.name
+        Accessible.description: model.running ? qsTr("Running") : model.hidden ? qsTr("Hidden") : ""
 
-        Image {
-            property bool isPlaceholder: false
-
-            id: appIcon
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 10
-            source: model.boxart
-
-            onSourceSizeChanged: {
-                // Nearly all of Nvidia's official box art does not match the dimensions of placeholder
-                // images, however the one known exception is Overcooked. Therefore, we only execute
-                // the image size checks if this is not an app collector game. We know the officially
-                // supported games all have box art, so this check is not required.
-                if (!model.isAppCollectorGame &&
-                    ((sourceSize.width === 130 && sourceSize.height === 180) || // GFE 2.0 placeholder image
-                     (sourceSize.width === 628 && sourceSize.height === 888) || // GFE 3.0 placeholder image
-                     (sourceSize.width === 200 && sourceSize.height === 266)))  // Our no_app_image.png
-                {
-                    isPlaceholder = true
-                }
-                else
-                {
-                    isPlaceholder = false
-                }
-
-                width = 200
-                height = 267
-            }
-
-            // Display a tooltip with the full name if it's truncated
-            ToolTip.text: model.name
-            ToolTip.delay: 1000
-            ToolTip.timeout: 5000
-            ToolTip.visible: (parent.hovered || parent.highlighted) && (!appNameText || appNameText.truncated)
+        background: Rectangle {
+            radius: 16
+            color: appCard.down ? Velvet.wine : appCard.hovered ? Velvet.raised : Velvet.surface
+            border.color: appCard.highlighted || appCard.visualFocus ? Velvet.focus : Velvet.outline
+            border.width: appCard.highlighted || appCard.visualFocus ? 2 : 1
         }
 
-        Loader {
-            active: model.running
-            asynchronous: true
-            anchors.fill: appIcon
+        Rectangle {
+            id: poster
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: appTitle.top
+            anchors.margins: 8
+            color: Velvet.raised
+            radius: 10
+            clip: true
 
-            sourceComponent: Item {
-                RoundButton {
-                    // Don't steal focus from the toolbar buttons
-                    focusPolicy: Qt.NoFocus
+            Image {
+                id: appIcon
+                anchors.fill: parent
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                source: model.boxart
+                visible: status === Image.Ready && !isPlaceholder
 
-                    anchors.horizontalCenterOffset: appIcon.isPlaceholder ? -47 : 0
-                    anchors.verticalCenterOffset: appIcon.isPlaceholder ? -75 : -60
-                    anchors.centerIn: parent
-                    implicitWidth: 85
-                    implicitHeight: 85
+                // Official NVIDIA art may share dimensions with a placeholder.
+                readonly property bool isPlaceholder: !model.isAppCollectorGame &&
+                    ((sourceSize.width === 130 && sourceSize.height === 180) ||
+                     (sourceSize.width === 628 && sourceSize.height === 888) ||
+                     (sourceSize.width === 200 && sourceSize.height === 266))
+            }
 
-                    icon.source: "qrc:/res/play_arrow_FILL1_wght700_GRAD200_opsz48.svg"
-                    icon.width: 75
-                    icon.height: 75
+            Image {
+                anchors.centerIn: parent
+                width: 76
+                height: 76
+                source: "qrc:/res/velvet-moon.png"
+                sourceSize.width: 152
+                sourceSize.height: 152
+                fillMode: Image.PreserveAspectFit
+                visible: !appIcon.visible
+            }
 
-                    onClicked: {
-                        launchOrResumeSelectedApp(true)
-                    }
+            NavigableToolButton {
+                id: appOptions
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: 5
+                width: 36
+                height: 36
+                focusPolicy: Qt.NoFocus
+                iconSource: "qrc:/res/velvet-more.svg"
+                Accessible.name: qsTr("More options")
+                ToolTip.text: Accessible.name
+                ToolTip.visible: hovered && !appContextMenu.visible
+                onClicked: appContextMenu.open()
+            }
 
-                    ToolTip.text: qsTr("Resume Game")
-                    ToolTip.delay: 1000
-                    ToolTip.timeout: 3000
-                    ToolTip.visible: hovered
+            Label {
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                anchors.margins: 7
+                visible: model.running || model.hidden
+                text: model.running ? qsTr("Running") : qsTr("Hidden")
+                color: model.running ? Velvet.onWine : Velvet.text
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+                padding: 6
 
-                    Material.background: "#D0808080"
-                }
-
-                RoundButton {
-                    // Don't steal focus from the toolbar buttons
-                    focusPolicy: Qt.NoFocus
-
-                    anchors.horizontalCenterOffset: appIcon.isPlaceholder ? 47 : 0
-                    anchors.verticalCenterOffset: appIcon.isPlaceholder ? -75 : 60
-                    anchors.centerIn: parent
-                    implicitWidth: 85
-                    implicitHeight: 85
-
-                    icon.source: "qrc:/res/stop_FILL1_wght700_GRAD200_opsz48.svg"
-                    icon.width: 75
-                    icon.height: 75
-
-                    onClicked: {
-                        doQuitGame()
-                    }
-
-                    ToolTip.text: qsTr("Quit Game")
-                    ToolTip.delay: 1000
-                    ToolTip.timeout: 3000
-                    ToolTip.visible: hovered
-
-                    Material.background: "#D0808080"
+                background: Rectangle {
+                    radius: 7
+                    color: model.running ? Velvet.wine : Velvet.surface
+                    border.color: model.running ? "#6B3946" : Velvet.outline
                 }
             }
         }
 
-        Loader {
-            id: appNameTextLoader
-            active: appIcon.isPlaceholder
-
-            // This loader is not asynchronous to avoid noticeable differences
-            // in the time in which the text loads for each game.
-
-            width: appIcon.width
-            height: model.running ? 175 : appIcon.height
-
-            anchors.left: appIcon.left
-            anchors.right: appIcon.right
-            anchors.bottom: appIcon.bottom
-
-            sourceComponent: Label {
-                id: appNameText
-                text: model.name
-                font.pointSize: 22
-                leftPadding: 20
-                rightPadding: 20
-                verticalAlignment: Text.AlignVCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-                elide: Text.ElideRight
-            }
+        Label {
+            id: appTitle
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: 12
+            anchors.rightMargin: 12
+            anchors.bottomMargin: 12
+            text: model.name
+            elide: Text.ElideRight
+            font.pixelSize: 15
+            font.weight: Font.DemiBold
         }
+
+        ToolTip.text: model.name
+        ToolTip.delay: 800
+        ToolTip.visible: (hovered || highlighted) && appTitle.truncated
+
+        onContextMenuRequested: appContextMenu.open()
 
         function launchOrResumeSelectedApp(quitExistingApp)
         {
@@ -228,13 +208,7 @@ CenteredGridView {
         }
 
         onClicked: {
-            // Only allow clicking on the box art for non-running games.
-            // For running games, buttons will appear to resume or quit which
-            // will handle starting the game and clicks on the box art will
-            // be ignored.
-            if (!model.running) {
-                launchOrResumeSelectedApp(true)
-            }
+            launchOrResumeSelectedApp(true)
         }
 
         onPressAndHold: {
@@ -291,10 +265,11 @@ CenteredGridView {
 
         Loader {
             id: appContextMenuLoader
-            asynchronous: true
             sourceComponent: NavigableMenu {
                 id: appContextMenu
-                initiator: appContextMenuLoader.parent
+                initiator: appCard
+                x: Math.max(0, appCard.width - width)
+                y: 49
                 NavigableMenuItem {
                     text: model.running ? qsTr("Resume Game") : qsTr("Launch Game")
                     onTriggered: launchOrResumeSelectedApp(true)
@@ -332,15 +307,26 @@ CenteredGridView {
         }
     }
 
-    Row {
+    Column {
         anchors.centerIn: parent
-        spacing: 5
+        width: Math.min(parent.width - 40, 430)
+        spacing: 10
         visible: appGrid.count === 0
 
         Label {
+            width: parent.width
+            text: qsTr("No apps to display")
+            font.pixelSize: 28
+            font.weight: Font.DemiBold
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+        }
+
+        Label {
+            width: parent.width
             text: qsTr("This computer doesn't seem to have any applications or some applications are hidden")
-            font.pointSize: 20
-            verticalAlignment: Text.AlignVCenter
+            color: Velvet.muted
+            horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
         }
     }

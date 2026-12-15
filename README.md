@@ -1,6 +1,6 @@
-# Moonlight PC
+# Moonlight Velvet
 
-[Moonlight PC](https://moonlight-stream.org) is an open source PC client for NVIDIA GameStream and [Sunshine](https://github.com/LizardByte/Sunshine).
+Moonlight Velvet is a desktop edition of the open-source [Moonlight](https://moonlight-stream.org) client for NVIDIA GameStream and [Sunshine](https://github.com/LizardByte/Sunshine).
 
 Moonlight also has mobile versions for [Android](https://github.com/moonlight-stream/moonlight-android) and [iOS](https://github.com/moonlight-stream/moonlight-ios).
 
@@ -100,6 +100,8 @@ for different architectures, which handle building deps and extra linking for yo
         * For Windows builds, use `scripts\build-arch.bat` and `scripts\generate-bundle.bat`. Execute these scripts from the root of the repository within a Qt command prompt. Ensure  7-Zip binary directory is on your `%PATH%`.
         * For macOS builds, use `scripts/generate-dmg.sh`. Execute this script from the root of the repository and ensure Qt's `bin` folder is in your `$PATH`.
         * For Steam Link builds, run `scripts/build-steamlink-app.sh` from the root of the repository.
+    * For a Windows development build, run `qmake` with the MSVC Qt kit from a Visual Studio developer prompt, then run `nmake debug` or `nmake release`.
+        * Open `app\debug\Moonlight.exe` or `app\release\Moonlight.exe` inside the build directory. The build places the required DLLs and Qt plugins alongside it.
     * To build from the command line for development use on macOS or Linux, run `qmake6 moonlight-qt.pro` then `make debug` or `make release`.
         * The final binary will be placed in `app/moonlight`.
     * To create an embedded build for a single-purpose device, use `qmake6 "CONFIG+=embedded" moonlight-qt.pro` and build normally.

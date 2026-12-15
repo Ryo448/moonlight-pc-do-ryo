@@ -14,16 +14,41 @@ Flickable {
 
     signal languageChanged()
 
-    boundsBehavior: Flickable.OvershootBounds
+    clip: true
+    boundsBehavior: Flickable.StopAtBounds
 
-    contentWidth: settingsColumn1.width > settingsColumn2.width ? settingsColumn1.width : settingsColumn2.width
-    contentHeight: settingsColumn1.height > settingsColumn2.height ? settingsColumn1.height : settingsColumn2.height
+    readonly property bool twoColumns: width >= 1040
+    readonly property int gutter: width >= 780 ? 28 : 12
+    readonly property real panelWidth: Math.max(0, Math.min(width - 2 * gutter, twoColumns ? 1344 : 720))
+    readonly property real panelLeft: (width - panelWidth) / 2
 
-    ScrollBar.vertical: ScrollBar {
-        anchors {
-            left: parent.right
-            leftMargin: -10
-        }
+    contentWidth: width
+    contentHeight: Math.max(settingsColumn1.y + settingsColumn1.height,
+                            settingsColumn2.y + settingsColumn2.height) + 24
+
+    ScrollBar.vertical: ScrollBar {}
+
+    readonly property var sections: [basicSettingsGroupBox, audioSettingsGroupBox, hostSettingsGroupBox,
+                                      uiSettingsGroupBox, inputSettingsGroupBox, gamepadSettingsGroupBox,
+                                      advancedSettingsGroupBox]
+    readonly property var categoryTitles: [basicSettingsGroupBox.title, audioSettingsGroupBox.title,
+                                            hostSettingsGroupBox.title, uiSettingsGroupBox.title,
+                                            inputSettingsGroupBox.title, gamepadSettingsGroupBox.title,
+                                            advancedSettingsGroupBox.title]
+
+    function refreshStreamingProfile() {
+        resolutionComboBox.selectSavedResolution()
+        fpsComboBox.reinitialize()
+    }
+
+    function jumpTo(index) {
+        var section = sections[index]
+        section.forceActiveFocus(Qt.TabFocusReason)
+        autoScrollAnimation.stop()
+        autoScrollAnimation.from = contentY
+        autoScrollAnimation.to = Math.max(0, Math.min(section.mapToItem(contentItem, 0, 0).y - 12,
+                                                      contentHeight - height))
+        autoScrollAnimation.start()
     }
 
     function isChildOfFlickable(item) {
@@ -63,7 +88,7 @@ Flickable {
             }
             else if (pos.y + item.height + scrollMargin > contentY + height) {
                 autoScrollAnimation.from = contentY
-                autoScrollAnimation.to = Math.min(pos.y + item.height + scrollMargin - height, contentHeight - height)
+                autoScrollAnimation.to = Math.max(0, Math.min(pos.y + item.height + scrollMargin - height, contentHeight - height))
                 autoScrollAnimation.start()
             }
         }
@@ -94,16 +119,16 @@ Flickable {
     }
 
     Column {
-        padding: 10
         id: settingsColumn1
-        width: settingsPage.width / 2
-        spacing: 15
+        x: settingsPage.panelLeft
+        y: 16
+        width: settingsPage.twoColumns ? (settingsPage.panelWidth - 16) / 2 : settingsPage.panelWidth
+        spacing: 16
 
-        GroupBox {
+        VelvetGroupBox {
             id: basicSettingsGroupBox
-            width: (parent.width - (parent.leftPadding + parent.rightPadding))
-            padding: 12
-            title: "<font color=\"skyblue\">" + qsTr("Basic Settings") + "</font>"
+            width: parent.width
+            title: qsTr("Basic Settings")
             font.pointSize: 12
 
             Column {
@@ -197,6 +222,15 @@ Flickable {
                                 }
                             }
 
+                            selectSavedResolution()
+                        }
+
+                        function selectSavedResolution() {
+                            var customIndex = resolutionListModel.count - 1
+                            if (customIndex >= 0 && resolutionListModel.get(customIndex).is_custom) {
+                                resolutionListModel.remove(customIndex)
+                            }
+
                             // load the saved width/height, and iterate through the ComboBox until a match is found
                             // and set it to that index.
                             var saved_width = StreamingPreferences.width
@@ -286,7 +320,6 @@ Flickable {
                                                                                                               StreamingPreferences.height,
                                                                                                               StreamingPreferences.fps,
                                                                                                               StreamingPreferences.enableYUV444);
-                                    slider.value = StreamingPreferences.bitrateKbps
                                 }
                             }
 
@@ -454,7 +487,6 @@ Flickable {
                                                                                                               StreamingPreferences.height,
                                                                                                               StreamingPreferences.fps,
                                                                                                               StreamingPreferences.enableYUV444);
-                                    slider.value = StreamingPreferences.bitrateKbps
                                 }
                             }
 
@@ -591,6 +623,11 @@ Flickable {
                         }
 
                         function reinitialize() {
+                            var customIndex = fpsListModel.count - 1
+                            if (customIndex >= 0 && fpsListModel.get(customIndex).is_custom) {
+                                fpsListModel.remove(customIndex)
+                            }
+
                             // Add native refresh rate for all attached displays
                             var done = false
                             for (var displayIndex = 0; !done; displayIndex++) {
@@ -668,8 +705,7 @@ Flickable {
 
                 Label {
                     width: parent.width
-                    id: bitrateTitle
-                    text: qsTr("Video bitrate:")
+                    text: qsTr("Video bitrate: %1 Mbps").arg(StreamingPreferences.bitrateKbps / 1000.0)
                     font.pointSize: 12
                     wrapMode: Text.Wrap
                 }
@@ -698,18 +734,9 @@ Flickable {
                         snapMode: "SnapOnRelease"
                         width: Math.min(bitrateDesc.implicitWidth, parent.width - (resetBitrateButton.visible ? resetBitrateButton.width + parent.spacing : 0))
 
-                        onValueChanged: {
-                            bitrateTitle.text = qsTr("Video bitrate: %1 Mbps").arg(value / 1000.0)
-                            StreamingPreferences.bitrateKbps = value
-                        }
-
                         onMoved: {
+                            StreamingPreferences.bitrateKbps = value
                             StreamingPreferences.autoAdjustBitrate = false
-                        }
-
-                        Component.onCompleted: {
-                            // Refresh the text after translations change
-                            languageChanged.connect(valueChanged)
                         }
                     }
 
@@ -721,7 +748,6 @@ Flickable {
                             var defaultBitrate = StreamingPreferences.getDefaultBitrate(StreamingPreferences.width, StreamingPreferences.height, StreamingPreferences.fps, StreamingPreferences.enableYUV444)
                             StreamingPreferences.bitrateKbps = defaultBitrate
                             StreamingPreferences.autoAdjustBitrate = true
-                            slider.value = defaultBitrate
                         }
                     }
                 }
@@ -822,7 +848,7 @@ Flickable {
                         text: qsTr("V-Sync")
                         font.pointSize:  12
                         checked: StreamingPreferences.enableVsync
-                        onCheckedChanged: {
+                        onToggled: {
                             StreamingPreferences.enableVsync = checked
                         }
 
@@ -839,7 +865,7 @@ Flickable {
                         font.pointSize:  12
                         enabled: StreamingPreferences.enableVsync
                         checked: StreamingPreferences.enableVsync && StreamingPreferences.framePacing
-                        onCheckedChanged: {
+                        onToggled: {
                             StreamingPreferences.framePacing = checked
                         }
                         ToolTip.delay: 1000
@@ -849,7 +875,7 @@ Flickable {
                     }
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     id: enableHdr
                     width: parent.width
                     text: qsTr("Enable HDR")
@@ -857,7 +883,7 @@ Flickable {
 
                     enabled: SystemProperties.supportsHdr
                     checked: enabled && StreamingPreferences.enableHdr
-                    onCheckedChanged: {
+                    onToggled: {
                         StreamingPreferences.enableHdr = checked
                     }
 
@@ -874,12 +900,11 @@ Flickable {
             }
         }
 
-        GroupBox {
+        VelvetGroupBox {
 
             id: audioSettingsGroupBox
-            width: (parent.width - (parent.leftPadding + parent.rightPadding))
-            padding: 12
-            title: "<font color=\"skyblue\">" + qsTr("Audio Settings") + "</font>"
+            width: parent.width
+            title: qsTr("Audio Settings")
             font.pointSize: 12
 
             Column {
@@ -933,7 +958,7 @@ Flickable {
                 }
 
 
-                CheckBox {
+                VelvetCheckBox {
                     id: audioPcCheck
                     width: parent.width
                     text: qsTr("Mute host PC speakers while streaming")
@@ -949,7 +974,7 @@ Flickable {
                     ToolTip.text: qsTr("You must restart any game currently in progress for this setting to take effect")
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     id: muteOnFocusLossCheck
                     width: parent.width
                     text: qsTr("Mute audio stream when Moonlight is not the active window")
@@ -968,18 +993,17 @@ Flickable {
             }
         }
 
-        GroupBox {
+        VelvetGroupBox {
             id: hostSettingsGroupBox
-            width: (parent.width - (parent.leftPadding + parent.rightPadding))
-            padding: 12
-            title: "<font color=\"skyblue\">" + qsTr("Host Settings") + "</font>"
+            width: parent.width
+            title: qsTr("Host Settings")
             font.pointSize: 12
 
             Column {
                 anchors.fill: parent
                 spacing: 5
 
-                CheckBox {
+                VelvetCheckBox {
                     id: optimizeGameSettingsCheck
                     width: parent.width
                     text: qsTr("Optimize game settings for streaming")
@@ -990,7 +1014,7 @@ Flickable {
                     }
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     id: quitAppAfter
                     width: parent.width
                     text: qsTr("Quit app on host PC after ending stream")
@@ -1008,11 +1032,10 @@ Flickable {
             }
         }
 
-        GroupBox {
+        VelvetGroupBox {
             id: uiSettingsGroupBox
-            width: (parent.width - (parent.leftPadding + parent.rightPadding))
-            padding: 12
-            title: "<font color=\"skyblue\">" + qsTr("UI Settings") + "</font>"
+            width: parent.width
+            title: qsTr("UI Settings")
             font.pointSize: 12
 
             Column {
@@ -1251,7 +1274,7 @@ Flickable {
                     }
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     id: connectionWarningsCheck
                     width: parent.width
                     text: qsTr("Show connection quality warnings")
@@ -1262,7 +1285,7 @@ Flickable {
                     }
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     id: configurationWarningsCheck
                     width: parent.width
                     text: qsTr("Show configuration warnings")
@@ -1273,7 +1296,7 @@ Flickable {
                     }
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     visible: SystemProperties.hasDiscordIntegration
                     id: discordPresenceCheck
                     width: parent.width
@@ -1290,7 +1313,7 @@ Flickable {
                     ToolTip.text: qsTr("Updates your Discord status to display the name of the game you're streaming.")
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     id: keepAwakeCheck
                     width: parent.width
                     text: qsTr("Keep the display awake while streaming")
@@ -1310,25 +1333,23 @@ Flickable {
     }
 
     Column {
-        padding: 10
-        rightPadding: 20
-        anchors.left: settingsColumn1.right
         id: settingsColumn2
-        width: settingsPage.width / 2
-        spacing: 15
+        x: settingsPage.twoColumns ? settingsColumn1.x + settingsColumn1.width + 16 : settingsColumn1.x
+        y: settingsPage.twoColumns ? settingsColumn1.y : settingsColumn1.y + settingsColumn1.height + 16
+        width: settingsColumn1.width
+        spacing: 16
 
-        GroupBox {
+        VelvetGroupBox {
             id: inputSettingsGroupBox
-            width: (parent.width - (parent.leftPadding + parent.rightPadding))
-            padding: 12
-            title: "<font color=\"skyblue\">" + qsTr("Input Settings") + "</font>"
+            width: parent.width
+            title: qsTr("Input Settings")
             font.pointSize: 12
 
             Column {
                 anchors.fill: parent
                 spacing: 5
 
-                CheckBox {
+                VelvetCheckBox {
                     id: absoluteMouseCheck
                     hoverEnabled: true
                     width: parent.width
@@ -1422,7 +1443,7 @@ Flickable {
                     }
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     id: absoluteTouchCheck
                     hoverEnabled: true
                     width: parent.width
@@ -1439,7 +1460,7 @@ Flickable {
                     ToolTip.text: qsTr("When checked, the touchscreen acts like a trackpad. When unchecked, the touchscreen will directly control the mouse pointer.")
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     id: swapMouseButtonsCheck
                     hoverEnabled: true
                     width: parent.width
@@ -1451,7 +1472,7 @@ Flickable {
                     }
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     id: reverseScrollButtonsCheck
                     hoverEnabled: true
                     width: parent.width
@@ -1465,18 +1486,17 @@ Flickable {
             }
         }
 
-        GroupBox {
+        VelvetGroupBox {
             id: gamepadSettingsGroupBox
-            width: (parent.width - (parent.leftPadding + parent.rightPadding))
-            padding: 12
-            title: "<font color=\"skyblue\">" + qsTr("Gamepad Settings") + "</font>"
+            width: parent.width
+            title: qsTr("Gamepad Settings")
             font.pointSize: 12
 
             Column {
                 anchors.fill: parent
                 spacing: 5
 
-                CheckBox {
+                VelvetCheckBox {
                     id: swapFaceButtonsCheck
                     width: parent.width
                     text: qsTr("Swap A/B and X/Y gamepad buttons")
@@ -1492,7 +1512,7 @@ Flickable {
                     ToolTip.text: qsTr("This switches gamepads into a Nintendo-style button layout")
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     id: singleControllerCheck
                     width: parent.width
                     text: qsTr("Force gamepad #1 always connected")
@@ -1509,7 +1529,7 @@ Flickable {
                                   qsTr("Only enable this option when streaming a game that doesn't support gamepads being connected after startup.")
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     id: gamepadMouseCheck
                     hoverEnabled: true
                     width: parent.width
@@ -1521,7 +1541,7 @@ Flickable {
                     }
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     id: backgroundGamepadCheck
                     width: parent.width
                     text: qsTr("Process gamepad input when Moonlight is in the background")
@@ -1540,11 +1560,10 @@ Flickable {
             }
         }
 
-        GroupBox {
+        VelvetGroupBox {
             id: advancedSettingsGroupBox
-            width: (parent.width - (parent.leftPadding + parent.rightPadding))
-            padding: 12
-            title: "<font color=\"skyblue\">" + qsTr("Advanced Settings") + "</font>"
+            width: parent.width
+            title: qsTr("Advanced Settings")
             font.pointSize: 12
 
             Column {
@@ -1712,7 +1731,7 @@ Flickable {
                     }
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     id: enableYUV444
                     width: parent.width
                     text: qsTr("Enable YUV 4:4:4")
@@ -1728,7 +1747,6 @@ Flickable {
                                                                                                           StreamingPreferences.height,
                                                                                                           StreamingPreferences.fps,
                                                                                                           StreamingPreferences.enableYUV444);
-                                slider.value = StreamingPreferences.bitrateKbps
                             }
                         }
                     }
@@ -1742,7 +1760,7 @@ Flickable {
                                       qsTr("YUV 4:4:4 is not supported on this PC.")
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     id: unlockBitrate
                     width: parent.width
                     text: qsTr("Unlock bitrate limit (Experimental)")
@@ -1752,7 +1770,6 @@ Flickable {
                     onCheckedChanged: {
                         StreamingPreferences.unlockBitrate = checked
                         StreamingPreferences.bitrateKbps = Math.min(StreamingPreferences.bitrateKbps, slider.to)
-                        slider.value = StreamingPreferences.bitrateKbps
                     }
 
                     ToolTip.delay: 1000
@@ -1761,7 +1778,7 @@ Flickable {
                     ToolTip.text: qsTr("This unlocks extremely high video bitrates for use with Sunshine hosts. It should only be used when streaming over an Ethernet LAN connection.")
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     id: enableMdns
                     width: parent.width
                     text: qsTr("Automatically find PCs on the local network (Recommended)")
@@ -1782,7 +1799,7 @@ Flickable {
                     }
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     id: detectNetworkBlocking
                     width: parent.width
                     text: qsTr("Automatically detect blocked connections (Recommended)")
@@ -1793,7 +1810,7 @@ Flickable {
                     }
                 }
 
-                CheckBox {
+                VelvetCheckBox {
                     id: showPerformanceOverlay
                     width: parent.width
                     text: qsTr("Show performance stats while streaming")

@@ -35,8 +35,6 @@
 #include <QRunnable>
 #include <QThread>
 #include <QThreadPool>
-#include <QSvgRenderer>
-#include <QPainter>
 #include <QImage>
 #include <QGuiApplication>
 #include <QCursor>
@@ -1910,17 +1908,14 @@ void Session::exec()
 
     m_InputHandler->setWindow(m_Window);
 
-    QSvgRenderer svgIconRenderer(QString(":/res/moonlight.svg"));
-    QImage svgImage(ICON_SIZE, ICON_SIZE, QImage::Format_RGBA8888);
-    svgImage.fill(0);
-
-    QPainter svgPainter(&svgImage);
-    svgIconRenderer.render(&svgPainter);
-    SDL_Surface* iconSurface = SDL_CreateRGBSurfaceWithFormatFrom((void*)svgImage.constBits(),
-                                                                  svgImage.width(),
-                                                                  svgImage.height(),
+    QImage windowIcon = QImage(":/res/velvet-moon.png")
+                            .scaled(ICON_SIZE, ICON_SIZE, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                            .convertToFormat(QImage::Format_RGBA8888);
+    SDL_Surface* iconSurface = SDL_CreateRGBSurfaceWithFormatFrom(windowIcon.bits(),
+                                                                  windowIcon.width(),
+                                                                  windowIcon.height(),
                                                                   32,
-                                                                  4 * svgImage.width(),
+                                                                  windowIcon.bytesPerLine(),
                                                                   SDL_PIXELFORMAT_RGBA32);
 #ifndef Q_OS_DARWIN
     // Other platforms seem to preserve our Qt icon when creating a new window.

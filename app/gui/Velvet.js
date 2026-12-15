@@ -1,0 +1,15 @@
+.pragma library
+
+var canvas = "#120E13"
+var surface = "#1E1720"
+var raised = "#271E2A"
+var hover = "#332737"
+var outline = "#382C3B"
+var focus = "#F07887"
+var primary = "#A62E3F"
+var wine = "#4B1C25"
+var onWine = "#FFE8EC"
+var text = "#F5EEF0"
+var muted = "#C7B8BF"
+var amber = "#E5B887"
+var amberSurface = "#3B2B1E"

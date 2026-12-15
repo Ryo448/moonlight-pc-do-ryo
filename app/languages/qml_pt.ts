@@ -55,6 +55,22 @@
         <source>Are you sure you want to quit %1? Any unsaved progress will be lost.</source>
         <translation>Tem certeza que deseja sair %1? Todo progresso não salvo será perdido.</translation>
     </message>
+    <message>
+        <source>Running</source>
+        <translation>Em execução</translation>
+    </message>
+    <message>
+        <source>Hidden</source>
+        <translation>Oculto</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Mais opções</translation>
+    </message>
+    <message>
+        <source>No apps to display</source>
+        <translation>Nenhuma aplicação para apresentar</translation>
+    </message>
 </context>
 <context>
     <name>CliPair</name>
@@ -349,6 +365,26 @@
         <location filename="../gui/PcView.qml" line="351"/>
         <source>Enter the new name for this PC:</source>
         <translation>Digite o novo nome para este PC:</translation>
+    </message>
+    <message>
+        <source>Connect to a PC</source>
+        <translation>Ligar a um PC</translation>
+    </message>
+    <message>
+        <source>Add PC</source>
+        <translation>Adicionar PC</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>A verificar…</translation>
+    </message>
+    <message>
+        <source>Unpaired</source>
+        <translation>Sem emparelhamento</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Mais opções</translation>
     </message>
 </context>
 <context>
@@ -1323,6 +1359,113 @@
         <location filename="../gui/main.qml" line="517"/>
         <source>Enter the IP address of your host PC:</source>
         <translation>Digite o endereço IP do seu PC host:</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Voltar</translation>
+    </message>
+    <message>
+        <source>Add PC</source>
+        <translation>Adicionar PC</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Mais opções</translation>
+    </message>
+    <message>
+        <source>Upstream Moonlight update %1</source>
+        <translation>Atualização %1 do Moonlight original</translation>
+    </message>
+    <message>
+        <source>Streaming profile</source>
+        <translation>Perfil de streaming</translation>
+    </message>
+    <message>
+        <source>%1 × %2  ·  %3 FPS  ·  %4 Mbps</source>
+        <translation>%1 × %2  ·  %3 FPS  ·  %4 Mbps</translation>
+    </message>
+    <message>
+        <source>IP address or hostname</source>
+        <translation>Endereço IP ou nome do anfitrião</translation>
+    </message>
+    <message>
+        <source>Jump to category</source>
+        <translation>Ir para a categoria</translation>
+    </message>
+</context>
+<context>
+    <name>QuickStreamProfileDialog</name>
+    <message>
+        <source>Streaming profile</source>
+        <translation>Perfil de streaming</translation>
+    </message>
+    <message>
+        <source>Resolution</source>
+        <translation>Resolução</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Personalizada</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Largura</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Altura</translation>
+    </message>
+    <message>
+        <source>Enter a width and height between 256 and 8192.</source>
+        <translation>Introduza a largura e a altura entre 256 e 8192.</translation>
+    </message>
+    <message>
+        <source>Frame rate</source>
+        <translation>Taxa de fotogramas</translation>
+    </message>
+    <message>
+        <source>%1 FPS</source>
+        <translation>%1 FPS</translation>
+    </message>
+    <message>
+        <source>Custom frame rate</source>
+        <translation>Taxa de fotogramas personalizada</translation>
+    </message>
+    <message>
+        <source>Enter a frame rate between 10 and 9999 FPS.</source>
+        <translation>Introduza uma taxa entre 10 e 9999 FPS.</translation>
+    </message>
+    <message>
+        <source>Bitrate</source>
+        <translation>Taxa de bits</translation>
+    </message>
+    <message>
+        <source>%1 Mbps</source>
+        <translation>%1 Mbps</translation>
+    </message>
+    <message>
+        <source>Vertical sync (V-Sync)</source>
+        <translation>Sincronização vertical (V-Sync)</translation>
+    </message>
+    <message>
+        <source>Frame pacing</source>
+        <translation>Ritmo de fotogramas</translation>
+    </message>
+    <message>
+        <source>Enable HDR</source>
+        <translation>Ativar HDR</translation>
+    </message>
+    <message>
+        <source>HDR streaming is not supported on this PC.</source>
+        <translation>Este PC não suporta transmissão em HDR.</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
     </message>
 </context>
 </TS>

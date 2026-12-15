@@ -537,8 +537,8 @@ unix:!macx: {
     desktop.files = deploy/linux/com.moonlight_stream.Moonlight.desktop
     desktop.path = $$PREFIX/$$DATADIR/applications/
 
-    icons.files = res/moonlight.svg
-    icons.path = $$PREFIX/$$DATADIR/icons/hicolor/scalable/apps/
+    icons.files = deploy/linux/icons/velvet-moon.png
+    icons.path = $$PREFIX/$$DATADIR/icons/hicolor/256x256/apps/
 
     appstream.files = deploy/linux/com.moonlight_stream.Moonlight.appdata.xml
     appstream.path = $$PREFIX/$$DATADIR/metainfo/
@@ -548,12 +548,48 @@ unix:!macx: {
 win32 {
     RC_ICONS = moonlight.ico
     QMAKE_TARGET_COMPANY = Moonlight Game Streaming Project
-    QMAKE_TARGET_DESCRIPTION = Moonlight Game Streaming Client
-    QMAKE_TARGET_PRODUCT = Moonlight
+    QMAKE_TARGET_DESCRIPTION = Moonlight Velvet Streaming Client
+    QMAKE_TARGET_PRODUCT = Moonlight Velvet
 
     CONFIG -= embed_manifest_exe
     QMAKE_LFLAGS += /MANIFEST:embed /MANIFESTINPUT:$${PWD}/Moonlight.exe.manifest
 }
+
+# Make the Windows development executable runnable from its build directory.
+# The installer build runs its own deployment step.
+win32:!winrt:!skip-local-runtime:build_pass {
+    CONFIG(debug, debug|release): runtime_config = debug
+    else: runtime_config = release
+    contains(QT_ARCH, x86_64): runtime_arch = x64
+    contains(QT_ARCH, arm64): runtime_arch = arm64
+
+    deploy_qt = $$shell_quote($$shell_path($$[QT_HOST_BINS]/windeployqt.exe))
+    qml_sources = $$shell_quote($$shell_path($$PWD/gui))
+    native_dlls = $$shell_quote($$shell_path($$PWD/../libs/windows/lib/$$runtime_arch/*.dll))
+    antihooking_dll = $$shell_quote($$shell_path($$OUT_PWD/../AntiHooking/$$runtime_config/AntiHooking.dll))
+    controller_db = $$shell_quote($$shell_path($$PWD/SDL_GameControllerDB/gamecontrollerdb.txt))
+    runtime_dir = $$shell_quote($$shell_path($$runtime_config))
+
+    deploy_args = --$$runtime_config --qmldir $$qml_sources --no-compiler-runtime
+    # Keep the FFmpeg build linked by Moonlight instead of the one shipped with Qt.
+    versionAtLeast(QT_VERSION, 6.8.0): deploy_args += --no-ffmpeg --force-openssl
+
+    deploy_runtime.target = deploy-runtime
+    deploy_runtime.depends = $(DESTDIR_TARGET)
+    deploy_runtime.commands = $$deploy_qt $$deploy_args "$(DESTDIR_TARGET)" $$escape_expand(\\n\\t) \
+        $(COPY_FILE) $$native_dlls $$runtime_dir $$escape_expand(\\n\\t) \
+        $(COPY_FILE) $$antihooking_dll $$runtime_dir $$escape_expand(\\n\\t) \
+        $(COPY_FILE) $$controller_db $$runtime_dir
+    equals(QT_MAJOR_VERSION, 5) {
+        qt_conf = $$shell_quote($$shell_path($$PWD/qt_qt5.conf))
+        deploy_runtime.commands += $$escape_expand(\\n\\t) $(COPY_FILE) $$qt_conf $$shell_path($$runtime_config/qt.conf)
+    }
+
+    all_runtime.target = all
+    all_runtime.depends = deploy-runtime
+    QMAKE_EXTRA_TARGETS += all_runtime deploy_runtime
+}
+
 macx {
     # Create Info.plist in object dir with the correct version string
     system(cp $$PWD/Info.plist $$OUT_PWD/Info.plist)

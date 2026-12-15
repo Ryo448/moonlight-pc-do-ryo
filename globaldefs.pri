@@ -11,6 +11,21 @@ CONFIG(release, debug|release) {
 
 # Enable CFG, EHCont, PAC, and CET
 *-msvc {
+    # Store debug information in object files with the VS 2026 toolset.
+    # This avoids C1902 when the compiler cannot use its PDB server.
+    greaterThan(QMAKE_MSC_VER, 1949):!skip-local-runtime {
+        QMAKE_CFLAGS -= -FS
+        QMAKE_CXXFLAGS -= -FS
+        QMAKE_CFLAGS_DEBUG -= -Zi
+        QMAKE_CFLAGS_DEBUG += -Z7
+        QMAKE_CXXFLAGS_DEBUG -= -Zi
+        QMAKE_CXXFLAGS_DEBUG += -Z7
+        QMAKE_CFLAGS_RELEASE_WITH_DEBUGINFO -= -Zi
+        QMAKE_CFLAGS_RELEASE_WITH_DEBUGINFO += -Z7
+        QMAKE_CXXFLAGS_RELEASE_WITH_DEBUGINFO -= -Zi
+        QMAKE_CXXFLAGS_RELEASE_WITH_DEBUGINFO += -Z7
+    }
+
     QMAKE_CFLAGS += -guard:cf -guard:ehcont
     QMAKE_CXXFLAGS += -guard:cf -guard:ehcont
     QMAKE_LFLAGS += -guard:cf -guard:ehcont
