@@ -1297,6 +1297,34 @@
 <context>
     <name>main</name>
     <message>
+        <source>Sunshine for Velvet</source>
+        <translation>Sunshine para o Velvet</translation>
+    </message>
+    <message>
+        <source>Recommended Sunshine host</source>
+        <translation>Sunshine recomendado</translation>
+    </message>
+    <message>
+        <source>For the best Velvet experience, install the modified Sunshine on the PC you stream from.</source>
+        <translation>Para a melhor experiência com o Velvet, instale o Sunshine modificado no PC que transmite.</translation>
+    </message>
+    <message>
+        <source>Use Sunshine for a standalone setup or Sunshine Duo if you use DuoStream. Both are available for Windows x64.</source>
+        <translation>Use o Sunshine para uma instalação comum ou o Sunshine Duo se você usa o DuoStream. Os dois estão disponíveis para Windows x64.</translation>
+    </message>
+    <message>
+        <source>Both editions support the local cursor, which moves without waiting for a video frame, and send copied text from the host to this PC. Other hosts continue to use normal mouse input.</source>
+        <translation>As duas versões permitem mover o cursor neste PC sem esperar um quadro do vídeo e receber o texto copiado no host. Em outros hosts, o mouse continua funcionando no modo normal.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fechar</translation>
+    </message>
+    <message>
+        <source>Download Sunshine</source>
+        <translation>Baixar Sunshine</translation>
+    </message>
+    <message>
         <location filename="../gui/main.qml" line="444"/>
         <source>Settings</source>
         <translation>Configurações</translation>

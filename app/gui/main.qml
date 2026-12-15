@@ -412,6 +412,11 @@ ApplicationWindow {
                         y: moreButton.height + 6
 
                         NavigableMenuItem {
+                            text: qsTr("Sunshine for Velvet")
+                            onTriggered: sunshineGuide.open()
+                        }
+
+                        NavigableMenuItem {
                             text: qsTr("Help")
                             visible: SystemProperties.hasBrowser
                             onTriggered: helpShortcut.openGuide()
@@ -523,6 +528,68 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    NavigableDialog {
+        id: sunshineGuide
+        title: qsTr("Recommended Sunshine host")
+        width: Math.min(520, window.width - 24)
+
+        contentItem: ColumnLayout {
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Velvet.text
+                text: qsTr("For the best Velvet experience, install the modified Sunshine on the PC you stream from.")
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Velvet.text
+                text: qsTr("Use Sunshine for a standalone setup or Sunshine Duo if you use DuoStream. Both are available for Windows x64.")
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Velvet.muted
+                text: qsTr("Both editions support the local cursor, which moves without waiting for a video frame, and send copied text from the host to this PC. Other hosts continue to use normal mouse input.")
+            }
+        }
+
+        footer: DialogButtonBox {
+            alignment: Qt.AlignRight
+            leftPadding: sunshineGuide.leftPadding
+            rightPadding: sunshineGuide.rightPadding
+            bottomPadding: 16
+            spacing: 8
+            background: Item {}
+
+            NavigableToolButton {
+                id: sunshineClose
+                text: qsTr("Close")
+                implicitWidth: Math.max(74, implicitContentWidth + 24)
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+            NavigableToolButton {
+                id: sunshineDownload
+                text: qsTr("Download Sunshine")
+                implicitWidth: implicitContentWidth + 24
+                emphasized: true
+                enabled: SystemProperties.hasBrowser
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: Qt.openUrlExternally("https://github.com/Ryo448/Sunshine-do-ryo/releases")
+                contentItem: Label {
+                    text: sunshineDownload.text
+                    font: sunshineDownload.font
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    color: sunshineDownload.enabled ? Velvet.text : Velvet.muted
+                }
+            }
+        }
+        onOpened: (sunshineDownload.enabled ? sunshineDownload : sunshineClose).forceActiveFocus(Qt.TabFocusReason)
     }
 
     QuickStreamProfileDialog {
