@@ -12,6 +12,9 @@
   <PropertyGroup>
     <AcceptEula>wix7</AcceptEula>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(VelvetX64Msi)' != ''">
+    <DefineConstants>$(DefineConstants);VelvetX64Only;VelvetX64Msi=$(VelvetX64Msi)</DefineConstants>
+  </PropertyGroup>
   <PropertyGroup Condition="$(SIGN)!=''">
     <SignOutput>true</SignOutput>
   </PropertyGroup>
