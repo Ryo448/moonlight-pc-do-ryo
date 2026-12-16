@@ -337,8 +337,8 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
                 keyCode = 0x2B;
                 break;
             case SDL_SCANCODE_PRINTSCREEN:
+                // The host can map VK_SNAPSHOT directly, as with the Android client.
                 keyCode = 0x2C;
-                modifiers |= MODIFIER_EXTENDED;
                 break;
             case SDL_SCANCODE_INSERT:
                 keyCode = 0x2D;

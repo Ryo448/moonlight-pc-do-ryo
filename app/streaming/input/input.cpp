@@ -7,6 +7,40 @@
 
 #include <QtGlobal>
 
+#ifdef Q_OS_WIN32
+#include <SDL_syswm.h>
+
+namespace {
+SDL_Window* s_PrintScreenWindow;
+HHOOK s_PrintScreenHook;
+
+LRESULT CALLBACK printScreenHook(int code, WPARAM message, LPARAM data)
+{
+    const auto* key = reinterpret_cast<const KBDLLHOOKSTRUCT*>(data);
+    if (code == HC_ACTION && key->vkCode == VK_SNAPSHOT && s_PrintScreenWindow != nullptr) {
+        SDL_SysWMinfo info;
+        SDL_VERSION(&info.version);
+        if (SDL_GetWindowWMInfo(s_PrintScreenWindow, &info) &&
+                info.subsystem == SDL_SYSWM_WINDOWS &&
+                GetForegroundWindow() == info.info.win.window) {
+            // Windows can consume Print Screen as a local shortcut. Post its
+            // extended scan code to the stream window so SDL handles it in order
+            // with the other keys, including any modifiers held with it.
+            constexpr LPARAM printScreenKey = 1 | (0x37 << 16) | (1 << 24);
+            const bool released = (key->flags & LLKHF_UP) != 0;
+            const LPARAM keyState = released ? printScreenKey | (3LL << 30) : printScreenKey;
+            if (PostMessage(info.info.win.window, released ? WM_KEYUP : WM_KEYDOWN,
+                            VK_SNAPSHOT, keyState)) {
+                return 1;
+            }
+        }
+    }
+
+    return CallNextHookEx(nullptr, code, message, data);
+}
+}
+#endif
+
 SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, int streamHeight)
     : m_MultiController(prefs.multiController),
       m_GamepadMouse(prefs.gamepadMouse),
@@ -216,6 +250,14 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
 
 SdlInputHandler::~SdlInputHandler()
 {
+#ifdef Q_OS_WIN32
+    s_PrintScreenWindow = nullptr;
+    if (s_PrintScreenHook != nullptr) {
+        UnhookWindowsHookEx(s_PrintScreenHook);
+        s_PrintScreenHook = nullptr;
+    }
+#endif
+
     if (m_LocalCursor != nullptr) {
         SDL_SetCursor(SDL_GetDefaultCursor());
         SDL_FreeCursor(m_LocalCursor);
@@ -271,6 +313,17 @@ SdlInputHandler::~SdlInputHandler()
 void SdlInputHandler::setWindow(SDL_Window *window)
 {
     m_Window = window;
+
+#ifdef Q_OS_WIN32
+    s_PrintScreenHook = SetWindowsHookEx(WH_KEYBOARD_LL, printScreenHook, GetModuleHandle(nullptr), 0);
+    if (s_PrintScreenHook != nullptr) {
+        s_PrintScreenWindow = window;
+    }
+    else {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                    "Unable to capture Print Screen: %lu", GetLastError());
+    }
+#endif
 }
 
 void SdlInputHandler::notifyFocusLost()
