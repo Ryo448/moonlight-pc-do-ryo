@@ -711,6 +711,14 @@
         <translation>Mostra o cursor neste PC quando o anfitrião é compatível. Os jogos que ocultam o cursor continuam a usar o rato no modo normal.</translation>
     </message>
     <message>
+        <source>Paste clipboard text into the host with Ctrl+V</source>
+        <translation>Colar texto da área de transferência no anfitrião com Ctrl+V</translation>
+    </message>
+    <message>
+        <source>On compatible hosts, Ctrl+V pastes text from this PC (up to 32 KiB). If this PC's clipboard has no text, Ctrl+V uses the host's clipboard.</source>
+        <translation>Em anfitriões compatíveis, Ctrl+V cola o texto deste PC (até 32 KiB). Se a área de transferência deste PC não tiver texto, Ctrl+V usa a do anfitrião.</translation>
+    </message>
+    <message>
         <source>Receive clipboard text from the host</source>
         <translation>Receber texto da área de transferência do anfitrião</translation>
     </message>

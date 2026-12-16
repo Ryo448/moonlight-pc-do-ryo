@@ -317,28 +317,87 @@
  } CONNECTION_LISTENER_CALLBACKS, *PCONNECTION_LISTENER_CALLBACKS;
 
  // Use this function to zero the connection callbacks when allocated on the stack or heap
-@@ -1033,7 +1043,13 @@
+@@ -1033,7 +1043,18 @@
  // This function returns any extended feature flags supported by the host.
  #define LI_FF_PEN_TOUCH_EVENTS        0x01 // LiSendTouchEvent()/LiSendPenEvent() supported
  #define LI_FF_CONTROLLER_TOUCH_EVENTS 0x02 // LiSendControllerTouchEvent() supported
 +#define LI_FF_VELVET_LOCAL_CURSOR     0x00010000
 +#define LI_FF_VELVET_CLIPBOARD_SYNC   0x00040000
++#define LI_FF_VELVET_CLIPBOARD_PASTE  0x00080000
  uint32_t LiGetHostFeatureFlags(void);
 +
 +// Enable or disable the corresponding mode on a compatible Sunshine host.
 +int LiSendLocalCursorMode(bool enabled);
 +int LiSendClipboardSyncMode(bool enabled);
++
++// Queue one paste of UTF-8 text through the encrypted keyboard input stream.
++#define LI_VELVET_CLIPBOARD_PASTE_MAX_BYTES 32768
++int LiSendClipboardPasteEvent(const char* text, unsigned int length);
 
  // This function returns a pairing PIN string. It must be freed by calling LiFreePairingPin().
  char* LiGeneratePairingPin(void);
 --- a/src/SdpGenerator.c
 +++ b/src/SdpGenerator.c
-@@ -270,6 +270,7 @@
+@@ -270,7 +270,9 @@
 
      if (IS_SUNSHINE()) {
          // Send client feature flags to Sunshine hosts
 -        uint32_t moonlightFeatureFlags = ML_FF_FEC_STATUS | ML_FF_SESSION_ID_V1;
 +        uint32_t moonlightFeatureFlags = ML_FF_FEC_STATUS | ML_FF_SESSION_ID_V1 |
-+                                         LI_FF_VELVET_LOCAL_CURSOR | LI_FF_VELVET_CLIPBOARD_SYNC;
++                                         LI_FF_VELVET_LOCAL_CURSOR | LI_FF_VELVET_CLIPBOARD_SYNC |
++                                         LI_FF_VELVET_CLIPBOARD_PASTE;
          snprintf(payloadStr, sizeof(payloadStr), "%" PRIu32, moonlightFeatureFlags);
          err |= addAttributeString(&optionHead, "x-ml-general.featureFlags", payloadStr);
+
+--- a/src/InputStream.c
++++ b/src/InputStream.c
+@@ -27,6 +27,9 @@
+ #define CLAMP(val, min, max) (((val) < (min)) ? (min) : (((val) > (max)) ? (max) : (val)))
+
+ #define MAX_INPUT_PACKET_SIZE 128
++
++// Encrypted input event carrying UTF-8 text to write and paste on the host.
++#define VELVET_CLIPBOARD_PASTE_MAGIC 0x00005564
+ #define INPUT_STREAM_TIMEOUT_SEC 10
+
+ #define MAX_QUEUED_INPUT_PACKETS 150
+@@ -1041,7 +1044,7 @@
+     return LiSendKeyboardEvent2(keyCode, keyAction, modifiers, 0);
+ }
+
+-int LiSendUtf8TextEvent(const char *text, unsigned int length) {
++static int queueUtf8Input(uint32_t magic, const char *text, unsigned int length) {
+     PPACKET_HOLDER holder;
+     int err;
+
+@@ -1059,7 +1062,7 @@
+
+     // Magic + string length
+     holder->packet.unicode.header.size = BE32(sizeof(uint32_t) + length);
+-    holder->packet.unicode.header.magic = LE32(UTF8_TEXT_EVENT_MAGIC);
++    holder->packet.unicode.header.magic = LE32(magic);
+     memcpy(holder->packet.unicode.text, text, length);
+
+     err = LbqOfferQueueItem(&packetQueue, holder, &holder->entry);
+@@ -1070,6 +1073,21 @@
+     }
+
+     return err;
++}
++
++int LiSendUtf8TextEvent(const char *text, unsigned int length) {
++    return queueUtf8Input(UTF8_TEXT_EVENT_MAGIC, text, length);
++}
++
++int LiSendClipboardPasteEvent(const char* text, unsigned int length) {
++    if (!IS_SUNSHINE() || !encryptedControlStream || !(SunshineFeatureFlags & LI_FF_VELVET_CLIPBOARD_PASTE)) {
++        return LI_ERR_UNSUPPORTED;
++    }
++    if (text == NULL || length == 0 || length > LI_VELVET_CLIPBOARD_PASTE_MAX_BYTES || memchr(text, '\0', length) != NULL) {
++        return -1;
++    }
++
++    return queueUtf8Input(VELVET_CLIPBOARD_PASTE_MAGIC, text, length);
+ }
+
+ static int sendControllerEventInternal(uint8_t controllerNumber, uint16_t activeGamepadMask,

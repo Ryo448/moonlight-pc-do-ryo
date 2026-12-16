@@ -33,6 +33,7 @@
 #define SER_ABSMOUSEMODE "mouseacceleration"
 #define SER_VELVET_LOCAL_CURSOR "velvetlocalcursor"
 #define SER_VELVET_CLIPBOARD_SYNC "velvetclipboardsync"
+#define SER_VELVET_CLIPBOARD_PASTE "velvetclipboardpaste"
 #define SER_ABSTOUCHMODE "abstouchmode"
 #define SER_STARTWINDOWED "startwindowed"
 #define SER_FRAMEPACING "framepacing"
@@ -140,6 +141,7 @@ void StreamingPreferences::reload()
     absoluteMouseMode = settings.value(SER_ABSMOUSEMODE, false).toBool();
     velvetLocalCursor = settings.value(SER_VELVET_LOCAL_CURSOR, true).toBool();
     velvetClipboardSync = settings.value(SER_VELVET_CLIPBOARD_SYNC, true).toBool();
+    velvetClipboardPaste = settings.value(SER_VELVET_CLIPBOARD_PASTE, true).toBool();
     absoluteTouchMode = settings.value(SER_ABSTOUCHMODE, true).toBool();
     framePacing = settings.value(SER_FRAMEPACING, false).toBool();
     connectionWarnings = settings.value(SER_CONNWARNINGS, true).toBool();
@@ -342,6 +344,7 @@ void StreamingPreferences::save()
     settings.setValue(SER_ABSMOUSEMODE, absoluteMouseMode);
     settings.setValue(SER_VELVET_LOCAL_CURSOR, velvetLocalCursor);
     settings.setValue(SER_VELVET_CLIPBOARD_SYNC, velvetClipboardSync);
+    settings.setValue(SER_VELVET_CLIPBOARD_PASTE, velvetClipboardPaste);
     settings.setValue(SER_ABSTOUCHMODE, absoluteTouchMode);
     settings.setValue(SER_FRAMEPACING, framePacing);
     settings.setValue(SER_CONNWARNINGS, connectionWarnings);

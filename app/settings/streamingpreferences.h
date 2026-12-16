@@ -133,6 +133,7 @@ public:
     Q_PROPERTY(bool absoluteMouseMode MEMBER absoluteMouseMode NOTIFY absoluteMouseModeChanged)
     Q_PROPERTY(bool velvetLocalCursor MEMBER velvetLocalCursor NOTIFY velvetLocalCursorChanged)
     Q_PROPERTY(bool velvetClipboardSync MEMBER velvetClipboardSync NOTIFY velvetClipboardSyncChanged)
+    Q_PROPERTY(bool velvetClipboardPaste MEMBER velvetClipboardPaste NOTIFY velvetClipboardPasteChanged)
     Q_PROPERTY(bool absoluteTouchMode MEMBER absoluteTouchMode NOTIFY absoluteTouchModeChanged)
     Q_PROPERTY(bool framePacing MEMBER framePacing NOTIFY framePacingChanged)
     Q_PROPERTY(bool connectionWarnings MEMBER connectionWarnings NOTIFY connectionWarningsChanged)
@@ -177,6 +178,7 @@ public:
     bool absoluteMouseMode;
     bool velvetLocalCursor;
     bool velvetClipboardSync;
+    bool velvetClipboardPaste;
     bool absoluteTouchMode;
     bool framePacing;
     bool connectionWarnings;
@@ -219,6 +221,7 @@ signals:
     void absoluteMouseModeChanged();
     void velvetLocalCursorChanged();
     void velvetClipboardSyncChanged();
+    void velvetClipboardPasteChanged();
     void absoluteTouchModeChanged();
     void audioConfigChanged();
     void videoCodecConfigChanged();

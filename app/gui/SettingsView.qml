@@ -1392,6 +1392,18 @@ Flickable {
                     ToolTip.text: qsTr("During a stream, text copied on a compatible Sunshine host replaces the clipboard text on this PC.")
                 }
 
+                VelvetCheckBox {
+                    width: parent.width
+                    hoverEnabled: true
+                    text: qsTr("Paste clipboard text into the host with Ctrl+V")
+                    font.pointSize: 12
+                    checked: StreamingPreferences.velvetClipboardPaste
+                    onToggled: StreamingPreferences.velvetClipboardPaste = checked
+                    ToolTip.delay: 800
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("On compatible hosts, Ctrl+V pastes text from this PC (up to 32 KiB). If this PC's clipboard has no text, Ctrl+V uses the host's clipboard.")
+                }
+
                 Row {
                     spacing: 5
                     width: parent.width

@@ -232,6 +232,36 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
         }
     }
 
+    if (event->keysym.scancode != SDL_SCANCODE_UNKNOWN && event->keysym.scancode == m_ClipboardPasteKey) {
+        m_ClipboardPasteKey = SDL_SCANCODE_UNKNOWN;
+        if (event->state == SDL_RELEASED) {
+            return;
+        }
+    }
+
+    constexpr int otherPasteModifiers = KMOD_SHIFT | KMOD_ALT | KMOD_GUI;
+    if (m_ClipboardPasteEnabled &&
+            event->state == SDL_PRESSED &&
+            (event->keysym.sym == SDLK_v ||
+             (event->keysym.sym > 127 && event->keysym.scancode == SDL_SCANCODE_V)) &&
+            (event->keysym.mod & KMOD_CTRL) &&
+            !(event->keysym.mod & otherPasteModifiers) &&
+            (LiGetHostFeatureFlags() & LI_FF_VELVET_CLIPBOARD_PASTE)) {
+        char* text = SDL_GetClipboardText();
+        if (text != nullptr && text[0] != '\0') {
+            const size_t length = strlen(text);
+            const bool queued = length <= LI_VELVET_CLIPBOARD_PASTE_MAX_BYTES &&
+                    LiSendClipboardPasteEvent(text, static_cast<unsigned int>(length)) == 0;
+            SDL_free(text);
+            if (!queued) {
+                SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Could not queue local clipboard paste (%zu bytes)", length);
+            }
+            m_ClipboardPasteKey = event->keysym.scancode;
+            return;
+        }
+        SDL_free(text);
+    }
+
     // Set modifier flags
     modifiers = 0;
     if (event->keysym.mod & KMOD_CTRL) {
