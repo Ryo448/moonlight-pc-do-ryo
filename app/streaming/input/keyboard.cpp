@@ -110,14 +110,26 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
     case KeyComboPasteText:
     {
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "Detected type clipboard text combo");
+                    "Detected clipboard text combo");
 
         // Force raise all keys to ensure that none of them interfere
-        // with the text we're going to type.
+        // with the paste or the text we're going to type.
         raiseAllKeys();
 
-        char* text;
-        if (SDL_HasClipboardText() && (text = SDL_GetClipboardText()) != nullptr) {
+        char* text = SDL_GetClipboardText();
+        if (text == nullptr || text[0] == '\0') {
+            SDL_free(text);
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "No text in clipboard to paste!");
+            break;
+        }
+
+        // Only the explicit client clipboard shortcut may replace the host clipboard.
+        const size_t length = strlen(text);
+        const bool queuedPaste = m_ClipboardPasteEnabled &&
+                (LiGetHostFeatureFlags() & LI_FF_VELVET_CLIPBOARD_PASTE) &&
+                length <= LI_VELVET_CLIPBOARD_PASTE_MAX_BYTES &&
+                LiSendClipboardPasteEvent(text, static_cast<unsigned int>(length)) == 0;
+        if (!queuedPaste) {
             // Sending both CR and LF will lead to two newlines in the destination for
             // each newline in the source, so we fix up any CRLFs into just a single LF.
             for (char* c = text; *c != 0; c++) {
@@ -130,14 +142,8 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
 
             // Send this text to the PC
             LiSendUtf8TextEvent(text, (unsigned int)strlen(text));
-
-            // SDL_GetClipboardText() allocates, so we must free
-            SDL_free((void*)text);
         }
-        else {
-            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-                        "No text in clipboard to paste!");
-        }
+        SDL_free(text);
         break;
     }
 
@@ -230,36 +236,6 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
                 return;
             }
         }
-    }
-
-    if (event->keysym.scancode != SDL_SCANCODE_UNKNOWN && event->keysym.scancode == m_ClipboardPasteKey) {
-        m_ClipboardPasteKey = SDL_SCANCODE_UNKNOWN;
-        if (event->state == SDL_RELEASED) {
-            return;
-        }
-    }
-
-    constexpr int otherPasteModifiers = KMOD_SHIFT | KMOD_ALT | KMOD_GUI;
-    if (m_ClipboardPasteEnabled &&
-            event->state == SDL_PRESSED &&
-            (event->keysym.sym == SDLK_v ||
-             (event->keysym.sym > 127 && event->keysym.scancode == SDL_SCANCODE_V)) &&
-            (event->keysym.mod & KMOD_CTRL) &&
-            !(event->keysym.mod & otherPasteModifiers) &&
-            (LiGetHostFeatureFlags() & LI_FF_VELVET_CLIPBOARD_PASTE)) {
-        char* text = SDL_GetClipboardText();
-        if (text != nullptr && text[0] != '\0') {
-            const size_t length = strlen(text);
-            const bool queued = length <= LI_VELVET_CLIPBOARD_PASTE_MAX_BYTES &&
-                    LiSendClipboardPasteEvent(text, static_cast<unsigned int>(length)) == 0;
-            SDL_free(text);
-            if (!queued) {
-                SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Could not queue local clipboard paste (%zu bytes)", length);
-            }
-            m_ClipboardPasteKey = event->keysym.scancode;
-            return;
-        }
-        SDL_free(text);
     }
 
     // Set modifier flags

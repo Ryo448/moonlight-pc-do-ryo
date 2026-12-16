@@ -224,7 +224,6 @@ private:
     bool m_ReverseScrollDirection;
     bool m_SwapFaceButtons;
     bool m_ClipboardPasteEnabled;
-    SDL_Scancode m_ClipboardPasteKey = SDL_SCANCODE_UNKNOWN;
 
     bool m_NeedsManualCaptureOnLeave;
     bool m_MouseWasInVideoRegion;

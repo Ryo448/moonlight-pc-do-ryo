@@ -1395,13 +1395,13 @@ Flickable {
                 VelvetCheckBox {
                     width: parent.width
                     hoverEnabled: true
-                    text: qsTr("Paste clipboard text into the host with Ctrl+V")
+                    text: qsTr("Use clipboard paste with Ctrl+Alt+Shift+V")
                     font.pointSize: 12
                     checked: StreamingPreferences.velvetClipboardPaste
                     onToggled: StreamingPreferences.velvetClipboardPaste = checked
                     ToolTip.delay: 800
                     ToolTip.visible: hovered
-                    ToolTip.text: qsTr("On compatible hosts, Ctrl+V pastes text from this PC (up to 32 KiB). If this PC's clipboard has no text, Ctrl+V uses the host's clipboard.")
+                    ToolTip.text: qsTr("When enabled on a compatible host, Ctrl+Alt+Shift+V pastes text from this PC (up to 32 KiB). Otherwise, the shortcut types the text.")
                 }
 
                 Row {

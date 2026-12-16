@@ -711,12 +711,12 @@
         <translation>Mostra o cursor neste PC quando o host é compatível. Jogos que ocultam o cursor continuam usando o mouse no modo normal.</translation>
     </message>
     <message>
-        <source>Paste clipboard text into the host with Ctrl+V</source>
-        <translation>Colar texto da área de transferência no host com Ctrl+V</translation>
+        <source>Use clipboard paste with Ctrl+Alt+Shift+V</source>
+        <translation>Usar a área de transferência com Ctrl+Alt+Shift+V</translation>
     </message>
     <message>
-        <source>On compatible hosts, Ctrl+V pastes text from this PC (up to 32 KiB). If this PC's clipboard has no text, Ctrl+V uses the host's clipboard.</source>
-        <translation>Em hosts compatíveis, Ctrl+V cola o texto deste PC (até 32 KiB). Se a área de transferência deste PC não tiver texto, Ctrl+V usa a do host.</translation>
+        <source>When enabled on a compatible host, Ctrl+Alt+Shift+V pastes text from this PC (up to 32 KiB). Otherwise, the shortcut types the text.</source>
+        <translation>Com esta opção ativada em um host compatível, Ctrl+Alt+Shift+V cola o texto deste PC (até 32 KiB). Nos demais casos, o atalho digita o texto.</translation>
     </message>
     <message>
         <source>Receive clipboard text from the host</source>

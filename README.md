@@ -13,6 +13,8 @@ For the best Moonlight Velvet experience, install the modified Sunshine on the P
 
 These editions support the Velvet protocols for drawing the mouse cursor on the client without waiting for a video frame and for receiving text copied on the host. Both options are enabled by default under **Settings → Input**. With a host that lacks the extensions, streaming and normal mouse input remain available. Clipboard sync requires a compatible host and carries up to 32 KiB of UTF-8 text.
 
+During a stream, **Ctrl+C** and **Ctrl+V** use the host's clipboard. Use **Ctrl+Alt+Shift+V** to paste text from the client into the host.
+
 You can follow development on our [Discord server](https://moonlight-stream.org/discord) and help translate Moonlight into your language on [Weblate](https://hosted.weblate.org/projects/moonlight/moonlight-qt/).
 
  [![Build](https://img.shields.io/github/actions/workflow/status/moonlight-stream/moonlight-qt/build.yml?branch=master)](https://github.com/moonlight-stream/moonlight-qt/actions/workflows/build.yml?query=branch%3Amaster)
