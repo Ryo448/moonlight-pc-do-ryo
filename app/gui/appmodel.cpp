@@ -28,6 +28,19 @@ int AppModel::getRunningAppId()
     return m_CurrentGameId;
 }
 
+Session* AppModel::createSpectatorSession(int appId)
+{
+    if (appId == 0 || appId != m_Computer->currentGameId) {
+        return nullptr;
+    }
+    for (NvApp& app : m_AllApps) {
+        if (app.id == appId) {
+            return new Session(m_Computer, app, nullptr, true);
+        }
+    }
+    return nullptr;
+}
+
 QString AppModel::getRunningAppName()
 {
     if (m_CurrentGameId != 0) {
@@ -300,6 +313,7 @@ void AppModel::handleComputerStateChanged(NvComputer* computer)
 
         // Now update our internal state
         m_CurrentGameId = m_Computer->currentGameId;
+        emit runningAppChanged();
     }
 }
 

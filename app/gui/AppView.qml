@@ -12,6 +12,7 @@ CenteredGridView {
     property bool activated
     property bool showHiddenGames
     property bool showGames
+    readonly property bool canWatchRunningApp: appModel.runningAppId !== 0
 
     id: appGrid
     focus: true
@@ -72,6 +73,12 @@ CenteredGridView {
     }
 
     model: appModel
+
+    function confirmSpectator() {
+        spectatorDialog.appId = appModel.runningAppId
+        spectatorDialog.appName = appModel.getRunningAppName()
+        spectatorDialog.open()
+    }
 
     delegate: NavigableItemDelegate {
         id: appCard
@@ -329,6 +336,28 @@ CenteredGridView {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
         }
+    }
+
+    NavigableMessageDialog {
+        id: spectatorDialog
+        property int appId
+        property string appName
+        text: qsTr("Watch the running app with controls disabled? Press Ctrl+Alt+Enter to enable controls during the stream.")
+        standardButtons: Dialog.Yes | Dialog.No
+        onAccepted: {
+            var session = appModel.createSpectatorSession(appId)
+            if (session) {
+                stackView.push("qrc:/gui/StreamSegue.qml", {"session": session, "appName": appName, "isResume": true})
+            } else {
+                spectatorUnavailableDialog.open()
+            }
+        }
+    }
+
+    NavigableMessageDialog {
+        id: spectatorUnavailableDialog
+        text: qsTr("The app you chose to watch is no longer available.")
+        standardButtons: Dialog.Ok
     }
 
     NavigableMessageDialog {

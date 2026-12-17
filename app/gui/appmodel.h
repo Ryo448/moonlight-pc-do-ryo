@@ -32,7 +32,9 @@ public:
 
     Q_INVOKABLE int getDirectLaunchAppIndex();
 
+    Q_PROPERTY(int runningAppId READ getRunningAppId NOTIFY runningAppChanged)
     Q_INVOKABLE int getRunningAppId();
+    Q_INVOKABLE Session* createSpectatorSession(int appId);
 
     Q_INVOKABLE QString getRunningAppName();
 
@@ -54,6 +56,7 @@ private slots:
     void handleBoxArtLoaded(NvComputer* computer, NvApp app, QUrl image);
 
 signals:
+    void runningAppChanged();
     void computerLost();
 
 private:

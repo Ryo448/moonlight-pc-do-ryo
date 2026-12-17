@@ -372,6 +372,16 @@ ApplicationWindow {
                 }
 
                 NavigableToolButton {
+                    visible: window.onLibrary && stackView.currentItem.canWatchRunningApp
+                    iconSource: "qrc:/res/velvet-spectator.svg"
+                    Accessible.name: qsTr("Spectator mode")
+                    ToolTip.text: Accessible.name
+                    ToolTip.visible: hovered
+                    onClicked: stackView.currentItem.confirmSpectator()
+                    Keys.onDownPressed: stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+                }
+
+                NavigableToolButton {
                     id: settingsButton
                     iconSource: "qrc:/res/settings.svg"
                     emphasized: window.onSettings

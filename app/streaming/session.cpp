@@ -625,7 +625,7 @@ bool Session::populateDecoderProperties(SDL_Window* window)
     return true;
 }
 
-Session::Session(NvComputer* computer, NvApp& app, StreamingPreferences *preferences)
+Session::Session(NvComputer* computer, NvApp& app, StreamingPreferences *preferences, bool spectator)
     : m_Preferences(preferences ? preferences : StreamingPreferences::get()),
       m_IsFullScreen(m_Preferences->windowMode != StreamingPreferences::WM_WINDOWED || !WMUtils::isRunningDesktopEnvironment()),
       m_Computer(computer),
@@ -637,6 +637,8 @@ Session::Session(NvComputer* computer, NvApp& app, StreamingPreferences *prefere
       m_QtWindow(nullptr),
       m_UnexpectedTermination(true), // Failure prior to streaming is unexpected
       m_InputHandler(nullptr),
+      m_StartedAsSpectator(spectator),
+      m_SpectatorMode(spectator),
       m_MouseEmulationRefCount(0),
       m_FlushingWindowEventsRef(0),
       m_ShouldExit(false),
@@ -1333,6 +1335,7 @@ private:
         // Only quit the running app if our session terminated gracefully
         bool shouldQuit =
                 !m_Session->m_UnexpectedTermination &&
+                !m_Session->m_StartedAsSpectator &&
                 m_Session->m_Preferences->quitAppAfter;
 
         // Notify the UI
@@ -1678,12 +1681,26 @@ public:
     Session* m_Session;
 };
 
+void Session::enableStreamControls()
+{
+    const uint32_t hostFeatures = LiGetHostFeatureFlags();
+    if (m_Preferences->velvetLocalCursor && (hostFeatures & LI_FF_VELVET_LOCAL_CURSOR)) {
+        m_InputHandler->startLocalCursor();
+    }
+    if (m_Preferences->velvetClipboardSync && (hostFeatures & LI_FF_VELVET_CLIPBOARD_SYNC)) {
+        m_VelvetClipboardActive.store(true);
+        if (LiSendClipboardSyncMode(true) != 0) {
+            m_VelvetClipboardActive.store(false);
+        }
+    }
+}
+
 // Called in a non-main thread
 bool Session::startConnectionAsync()
 {
     // The UI should have ensured the old game was already quit
     // if we decide to stream a different game.
-    Q_ASSERT(m_Computer->currentGameId == 0 ||
+    Q_ASSERT(m_StartedAsSpectator || m_Computer->currentGameId == 0 ||
              m_Computer->currentGameId == m_App.id);
 
     bool enableGameOptimizations;
@@ -1713,13 +1730,17 @@ bool Session::startConnectionAsync()
 
     try {
         NvHTTP http(m_Computer);
-        http.startApp(m_Computer->currentGameId != 0 ? "resume" : "launch",
+        if (m_StartedAsSpectator && NvHTTP::getCurrentGame(http.getServerInfo(NvHTTP::NVLL_ERROR)) != m_App.id) {
+            emit displayLaunchError(tr("The app you chose to watch is no longer available."));
+            return false;
+        }
+        http.startApp(m_StartedAsSpectator || m_Computer->currentGameId != 0 ? "resume" : "launch",
                       m_Computer->isNvidiaServerSoftware,
                       m_App.id, &m_StreamConfig,
-                      enableGameOptimizations,
+                      !m_StartedAsSpectator && enableGameOptimizations,
                       m_Preferences->playAudioOnHost,
-                      m_InputHandler->getAttachedGamepadMask(),
-                      !m_Preferences->multiController,
+                      m_StartedAsSpectator ? 0 : m_InputHandler->getAttachedGamepadMask(),
+                      !m_StartedAsSpectator && !m_Preferences->multiController,
                       rtspSessionUrl);
     } catch (const GfeHttpResponseException& e) {
         emit displayLaunchError(tr("Host returned error: %1").arg(e.toQString()));
@@ -1981,15 +2002,8 @@ void Session::exec()
 
     m_InputHandler->setWindow(m_Window);
 
-    const uint32_t hostFeatures = LiGetHostFeatureFlags();
-    if (m_Preferences->velvetLocalCursor && (hostFeatures & LI_FF_VELVET_LOCAL_CURSOR)) {
-        m_InputHandler->startLocalCursor();
-    }
-    if (m_Preferences->velvetClipboardSync && (hostFeatures & LI_FF_VELVET_CLIPBOARD_SYNC)) {
-        m_VelvetClipboardActive.store(true);
-        if (LiSendClipboardSyncMode(true) != 0) {
-            m_VelvetClipboardActive.store(false);
-        }
+    if (!m_SpectatorMode) {
+        enableStreamControls();
     }
 
     QImage windowIcon = QImage(":/res/velvet-moon.png")
@@ -2074,6 +2088,8 @@ void Session::exec()
     // Hijack this thread to be the SDL main thread. We have to do this
     // because we want to suspend all Qt processing until the stream is over.
     SDL_Event event;
+    SDL_Keycode spectatorUnlockKey = SDLK_UNKNOWN;
+    bool spectatorUnlockKeyReleased = false;
     for (;;) {
         applyVelvetControlUpdates();
         m_InputHandler->checkLocalCursorTimeout();
@@ -2108,6 +2124,45 @@ void Session::exec()
             continue;
         }
 #endif
+        if (m_SpectatorMode) {
+            if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) {
+                const auto key = event.key.keysym.sym;
+                const auto modifiers = event.key.keysym.mod;
+                if (event.type == SDL_KEYDOWN && !event.key.repeat &&
+                    (key == SDLK_RETURN || key == SDLK_KP_ENTER) &&
+                    (modifiers & KMOD_CTRL) && (modifiers & KMOD_ALT) &&
+                    !(modifiers & (KMOD_SHIFT | KMOD_GUI))) {
+                    spectatorUnlockKey = key;
+                    spectatorUnlockKeyReleased = false;
+                }
+                if (event.type == SDL_KEYUP && spectatorUnlockKey != SDLK_UNKNOWN) {
+                    spectatorUnlockKeyReleased |= key == spectatorUnlockKey;
+                    if (spectatorUnlockKeyReleased && !(modifiers & (KMOD_CTRL | KMOD_ALT))) {
+                        m_SpectatorMode = false;
+                        enableStreamControls();
+                        m_InputHandler->setCaptureActive(true);
+                        needsFirstEnterCapture = false;
+                        needsPostDecoderCreationCapture = false;
+                        // Gamepad arrival events were ignored while the stream was read-only.
+                        for (int device = 0; device < SDL_NumJoysticks(); ++device) {
+                            if (SDL_IsGameController(device)) {
+                                SDL_ControllerDeviceEvent attached{};
+                                attached.type = SDL_CONTROLLERDEVICEADDED;
+                                attached.which = device;
+                                m_InputHandler->handleControllerDeviceEvent(&attached);
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+            if ((event.type >= SDL_MOUSEMOTION && event.type <= SDL_MOUSEWHEEL) ||
+                (event.type >= SDL_JOYAXISMOTION && event.type < SDL_FINGERDOWN) ||
+                (event.type >= SDL_FINGERDOWN && event.type <= SDL_FINGERMOTION)) {
+                continue;
+            }
+        }
+
         switch (event.type) {
         case SDL_QUIT:
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
@@ -2161,26 +2216,33 @@ void Session::exec()
             // Early handling of some events
             switch (event.window.event) {
             case SDL_WINDOWEVENT_FOCUS_LOST:
+                spectatorUnlockKey = SDLK_UNKNOWN;
                 if (m_Preferences->muteOnFocusLoss) {
                     m_AudioMuted = true;
                 }
-                m_InputHandler->notifyFocusLost();
+                if (!m_SpectatorMode) {
+                    m_InputHandler->notifyFocusLost();
+                }
                 break;
             case SDL_WINDOWEVENT_FOCUS_GAINED:
                 if (m_Preferences->muteOnFocusLoss) {
                     m_AudioMuted = false;
                 }
-                m_InputHandler->notifyFocusGained();
+                if (!m_SpectatorMode) {
+                    m_InputHandler->notifyFocusGained();
+                }
                 break;
             case SDL_WINDOWEVENT_LEAVE:
-                m_InputHandler->notifyMouseLeave();
+                if (!m_SpectatorMode) {
+                    m_InputHandler->notifyMouseLeave();
+                }
                 break;
             }
 
             presence.runCallbacks();
 
             // Capture the mouse on SDL_WINDOWEVENT_ENTER if needed
-            if (needsFirstEnterCapture && event.window.event == SDL_WINDOWEVENT_ENTER) {
+            if (!m_SpectatorMode && needsFirstEnterCapture && event.window.event == SDL_WINDOWEVENT_ENTER) {
                 m_InputHandler->setCaptureActive(true);
                 needsFirstEnterCapture = false;
             }
@@ -2342,7 +2404,7 @@ void Session::exec()
                 // As of SDL 2.0.12, SDL_RecreateWindow() doesn't carry over mouse capture
                 // or mouse hiding state to the new window. By capturing after the decoder
                 // is set up, this ensures the window re-creation is already done.
-                if (needsPostDecoderCreationCapture) {
+                if (!m_SpectatorMode && needsPostDecoderCreationCapture) {
                     m_InputHandler->setCaptureActive(true);
                     needsPostDecoderCreationCapture = false;
                 }

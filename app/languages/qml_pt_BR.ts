@@ -4,6 +4,14 @@
 <context>
     <name>AppView</name>
     <message>
+        <source>Watch the running app with controls disabled? Press Ctrl+Alt+Enter to enable controls during the stream.</source>
+        <translation>Quer assistir à transmissão em andamento com os controles bloqueados? Pressione Ctrl+Alt+Enter para liberar os controles durante a transmissão.</translation>
+    </message>
+    <message>
+        <source>The app you chose to watch is no longer available.</source>
+        <translation>O aplicativo que você escolheu assistir já foi encerrado.</translation>
+    </message>
+    <message>
         <location filename="../gui/AppView.qml" line="143"/>
         <location filename="../gui/AppView.qml" line="299"/>
         <source>Resume Game</source>
@@ -498,6 +506,10 @@
 </context>
 <context>
     <name>Session</name>
+    <message>
+        <source>The app you chose to watch is no longer available.</source>
+        <translation>O aplicativo que você escolheu assistir já foi encerrado.</translation>
+    </message>
     <message>
         <location filename="../streaming/session.cpp" line="104"/>
         <source>No video received from host.</source>
@@ -1304,6 +1316,10 @@
 </context>
 <context>
     <name>main</name>
+    <message>
+        <source>Spectator mode</source>
+        <translation>Modo telespectador</translation>
+    </message>
     <message>
         <source>Sunshine for Velvet</source>
         <translation>Sunshine para o Velvet</translation>
