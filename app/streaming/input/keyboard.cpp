@@ -77,6 +77,7 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
         // Switch to the other mouse mode for the rest of this stream.
         const bool wasAbsolute = usesAbsoluteMouseInput();
         setCaptureActive(false);
+        m_HostCursorForced = false;
         stopLocalCursor();
         m_AbsoluteMouseMode = !wasAbsolute;
         setCaptureActive(true);
@@ -87,8 +88,7 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                     "Detected show mouse combo");
 
-        if (m_LocalCursorEnabled) {
-            // The host controls visibility in this mode.
+        if (toggleVelvetHostCursor()) {
             break;
         }
         if (!SDL_GetRelativeMouseMode()) {

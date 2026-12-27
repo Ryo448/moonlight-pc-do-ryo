@@ -1684,8 +1684,13 @@ public:
 void Session::enableStreamControls()
 {
     const uint32_t hostFeatures = LiGetHostFeatureFlags();
-    if (m_Preferences->velvetLocalCursor && (hostFeatures & LI_FF_VELVET_LOCAL_CURSOR)) {
-        m_InputHandler->startLocalCursor();
+    if (hostFeatures & LI_FF_VELVET_LOCAL_CURSOR) {
+        if (m_Preferences->velvetLocalCursor) {
+            m_InputHandler->startLocalCursor();
+        }
+        else {
+            LiSendLocalCursorMode(false);
+        }
     }
     if (m_Preferences->velvetClipboardSync && (hostFeatures & LI_FF_VELVET_CLIPBOARD_SYNC)) {
         m_VelvetClipboardActive.store(true);
@@ -2004,6 +2009,9 @@ void Session::exec()
 
     if (!m_SpectatorMode) {
         enableStreamControls();
+    }
+    else if (LiGetHostFeatureFlags() & LI_FF_VELVET_LOCAL_CURSOR) {
+        LiSendLocalCursorMode(false);
     }
 
     QImage windowIcon = QImage(":/res/velvet-moon.png")

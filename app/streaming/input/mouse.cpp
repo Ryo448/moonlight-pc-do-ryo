@@ -38,6 +38,31 @@ void SdlInputHandler::stopLocalCursor()
     }
 }
 
+bool SdlInputHandler::toggleVelvetHostCursor()
+{
+    if (m_LocalCursorEnabled) {
+        m_HostCursorForced = true;
+        m_MouseCursorCapturedVisibilityState = SDL_DISABLE;
+        stopLocalCursor();
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Switched to host-rendered cursor via Ctrl+Alt+Shift+C");
+        return true;
+    }
+
+    if (m_HostCursorForced && m_VelvetLocalCursorPreferred &&
+            (LiGetHostFeatureFlags() & LI_FF_VELVET_LOCAL_CURSOR)) {
+        startLocalCursor();
+        if (m_LocalCursorEnabled) {
+            m_HostCursorForced = false;
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                        "Restored Velvet local cursor via Ctrl+Alt+Shift+C");
+        }
+        return true;
+    }
+
+    return false;
+}
+
 void SdlInputHandler::checkLocalCursorTimeout()
 {
     if (m_WaitingForLocalCursor && SDL_TICKS_PASSED(SDL_GetTicks(), m_LocalCursorResponseDeadline)) {

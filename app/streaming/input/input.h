@@ -196,6 +196,7 @@ private:
     void disableTouchFeedback();
 
     bool usesAbsoluteMouseInput() const;
+    bool toggleVelvetHostCursor();
     void updateMouseCursor(bool inVideoRegion);
 
     void handleRelativeFingerEvent(SDL_TouchFingerEvent* event);
@@ -243,6 +244,8 @@ private:
     int m_MouseCursorCapturedVisibilityState;
     SDL_Cursor* m_LocalCursor = nullptr;
     bool m_LocalCursorEnabled = false;
+    bool m_VelvetLocalCursorPreferred;
+    bool m_HostCursorForced = false;
     bool m_HostCursorVisible = false;
     Uint32 m_LocalCursorResponseDeadline = 0;
     bool m_WaitingForLocalCursor = false;
